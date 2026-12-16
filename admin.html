@@ -44,7 +44,10 @@
             <p class="text-xs text-slate-500">Hệ thống điểm danh Liwayway VN <span id="last-update" class="ml-1 text-slate-400"></span></p>
           </div>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center justify-end gap-2">
+          <span id="role-badge" class="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700"></span>
+          <select id="company-select" onchange="onCompanyChange()" class="hidden rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold" aria-label="Công ty"></select>
+          <button id="btn-chpw" onclick="changeMyPassword()" class="hidden rounded-lg border border-slate-300 px-3 py-2 text-sm hover:bg-slate-50"><i class="fa-solid fa-key mr-1"></i>Đổi mật khẩu</button>
           <button onclick="loadDashboardData()" class="rounded-lg border border-slate-300 px-3 py-2 text-sm hover:bg-slate-50"><i class="fa-solid fa-rotate mr-1"></i>Làm mới</button>
           <a href="index.html" class="rounded-lg border border-slate-300 px-3 py-2 text-sm hover:bg-slate-50"><i class="fa-solid fa-house mr-1"></i>Trang điểm danh</a>
           <button onclick="handleLogout()" class="rounded-lg border border-slate-300 px-3 py-2 text-sm hover:bg-slate-50"><i class="fa-solid fa-right-from-bracket mr-1"></i>Đăng xuất</button>
@@ -71,6 +74,11 @@
         <article class="rounded-2xl border border-slate-200 bg-white p-4"><p class="text-sm text-slate-500">Vắng mặt</p><p id="stat-absent" class="mt-1 text-3xl font-bold text-rose-600">0</p></article>
       </div>
 
+      <section id="overview-card" class="hidden overflow-hidden rounded-2xl border border-slate-200 bg-white">
+        <div class="border-b border-slate-200 px-4 py-3"><h2 class="font-bold">Tổng quan các công ty</h2><p class="text-xs text-slate-500">Bấm vào một công ty để xem chi tiết và quản lý.</p></div>
+        <div class="overflow-x-auto"><table class="min-w-full text-sm"><thead class="bg-slate-50 text-left text-xs uppercase text-slate-500"><tr><th class="px-3 py-2">Công ty</th><th class="px-3 py-2">Tổng NV</th><th class="px-3 py-2">Đã điểm danh</th><th class="px-3 py-2">Đang trong ca</th><th class="px-3 py-2">Đi trễ</th><th class="px-3 py-2">Vắng</th><th class="px-3 py-2">Cảnh báo</th></tr></thead><tbody id="overview-body"></tbody></table></div>
+      </section>
+
       <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white">
         <div class="flex items-center justify-between border-b border-slate-200 px-4 py-3"><h2 class="font-bold">Chi tiết điểm danh</h2><span id="table-count" class="text-xs text-slate-500">0 dòng</span></div>
         <div class="overflow-x-auto"><table class="min-w-full text-left text-sm">
@@ -85,6 +93,10 @@
           <div><h2 class="font-bold">Vị trí điểm danh & Khu vực (100 m)</h2><p class="text-xs text-slate-500">Chấm xanh: trong bán kính · Chấm đỏ: ngoài bán kính · Vòng tròn xanh: khu vực hợp lệ.</p></div>
           <span id="geo-status" class="rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-700">Chưa cấu hình khu vực</span>
         </div>
+        <div id="geo-scope-wrap" class="hidden">
+          <label class="text-sm font-medium">Áp dụng cho <select id="geo-scope" onchange="loadGeofenceConfig()" class="ml-2 rounded-lg border border-slate-300 px-3 py-2"><option value="company">Công ty đang chọn (vị trí riêng)</option><option value="global">Vị trí chung (mọi công ty không dùng vị trí riêng)</option></select></label>
+          <p class="mt-1 text-xs text-slate-500">Cùng một địa điểm tiệc: chỉ cần đặt vị trí chung. Công ty nào cần điểm khác thì lưu vị trí riêng (hệ thống tự bật "vị trí riêng" cho công ty đó).</p>
+        </div>
         <div class="grid gap-3 sm:grid-cols-4">
           <label class="text-sm">Vĩ độ trung tâm<input id="geo-lat" type="number" step="any" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" placeholder="10.98"></label>
           <label class="text-sm">Kinh độ trung tâm<input id="geo-lng" type="number" step="any" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" placeholder="106.65"></label>
@@ -94,9 +106,38 @@
         <div id="attendance-map" class="h-80 w-full rounded-xl border border-slate-200"></div>
       </section>
 
+      <details id="company-admin-card" class="hidden rounded-2xl border border-slate-200 bg-white p-4">
+        <summary class="cursor-pointer font-bold">Quản lý công ty (super admin)</summary>
+        <div class="mt-4 space-y-4">
+          <p class="text-xs text-slate-600">Mỗi công ty tự tạo <b>Google Sheet</b> (có sheet <code>NhanVien</code>: Mã NV, Họ tên, Phòng ban, Bộ phận, Chức vụ, Mã chấm công) và một <b>thư mục Google Drive</b> lưu ảnh, rồi <b>chia sẻ quyền Chỉnh sửa</b> cho tài khoản <b id="co-share-with">(tài khoản chạy Apps Script)</b> và gửi link cho bạn. Dán link vào biểu mẫu dưới đây, hệ thống kiểm tra quyền truy cập, danh sách nhân viên và Mã chấm công trùng.</p>
+          <p class="rounded-lg bg-amber-50 p-3 text-xs text-amber-800">Trước khi đăng ký công ty đầu tiên, hãy đổi mật khẩu super admin (hàm <code>setAdminCredentials()</code> trong Apps Script). Chế độ nhiều công ty không cho đăng nhập super admin bằng mật khẩu mặc định.</p>
+          <div class="overflow-x-auto"><table class="min-w-full text-sm"><thead class="bg-slate-50 text-left text-xs uppercase text-slate-500"><tr><th class="px-3 py-2">Mã</th><th class="px-3 py-2">Tên công ty</th><th class="px-3 py-2">Admin</th><th class="px-3 py-2">SQL/PMCC</th><th class="px-3 py-2">Vị trí</th><th class="px-3 py-2">Trạng thái</th><th class="px-3 py-2">Kiểm tra gần nhất</th><th class="px-3 py-2"></th></tr></thead><tbody id="co-body"><tr><td colspan="8" class="px-3 py-3 text-slate-500">Chưa có công ty nào (đang chạy chế độ một công ty).</td></tr></tbody></table></div>
+          <div class="grid gap-3 border-t pt-4 md:grid-cols-3">
+            <label class="text-sm font-medium">Mã công ty (A-Z, 0-9, _ -)<input id="co-id" maxlength="20" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 uppercase" placeholder="CTY_A"></label>
+            <label class="text-sm font-medium">Tên công ty<input id="co-name" maxlength="80" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" placeholder="Công ty A"></label>
+            <label class="text-sm font-medium">Nhóm SQL (cùng database PMCC)<input id="co-group" maxlength="20" value="MAIN" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 uppercase"></label>
+            <label class="text-sm font-medium md:col-span-1">Link Google Sheet của công ty<input id="co-sheet" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" placeholder="https://docs.google.com/spreadsheets/d/..."></label>
+            <label class="text-sm font-medium md:col-span-2">Link thư mục Drive lưu ảnh<input id="co-folder" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" placeholder="https://drive.google.com/drive/folders/..."></label>
+            <label class="text-sm font-medium">Tài khoản admin công ty<input id="co-user" autocomplete="off" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" placeholder="admin_cty_a"></label>
+            <label class="text-sm font-medium">Mật khẩu admin (để trống = giữ nguyên)<input id="co-pass" type="password" autocomplete="new-password" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" placeholder="ít nhất 8 ký tự"></label>
+            <div class="flex flex-wrap items-end gap-4 pb-2 text-sm">
+              <label class="flex items-center gap-2"><input type="checkbox" id="co-sql" class="h-4 w-4" checked> Đẩy vào SQL/PMCC</label>
+              <label class="flex items-center gap-2"><input type="checkbox" id="co-geo" class="h-4 w-4"> Vị trí điểm danh riêng</label>
+              <label class="flex items-center gap-2"><input type="checkbox" id="co-active" class="h-4 w-4" checked> Đang hoạt động</label>
+            </div>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button id="co-save" onclick="saveCompany()" class="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60">Lưu &amp; kiểm tra kết nối</button>
+            <button onclick="newCompany()" class="rounded-lg border border-slate-300 px-4 py-2 text-sm hover:bg-slate-50">Nhập công ty mới</button>
+          </div>
+          <div id="co-msg" class="hidden rounded-lg border p-3 text-sm"></div>
+        </div>
+      </details>
+
       <details class="rounded-2xl border border-slate-200 bg-white p-4" id="pmcc-card">
         <summary class="cursor-pointer font-bold">Xuất thủ công cho PMCC (Script SQL / ATTLOG.DAT) & Bốc thăm may mắn</summary>
         <div class="mt-4 space-y-6">
+          <p id="scope-note" class="hidden rounded-lg bg-slate-50 p-3 text-xs text-slate-600"></p>
           <div class="space-y-3">
             <h3 class="text-sm font-semibold">1. Tạo Script SQL (bảng TC3)</h3>
             <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
@@ -191,6 +232,20 @@
 <script>
 'use strict';
 let masterData = [], adminToken = sessionStorage.getItem('adminToken') || '';
+let adminRole = '', adminTenant = false, adminSess = {}, adminCompanies = [], coList = [];
+function currentCompany() { const el = document.getElementById('company-select'); return adminTenant && el && el.value ? el.value : ''; }
+(function () {   // mọi lệnh gọi quản trị tự kèm công ty đang chọn (admin công ty luôn bị máy chủ ép về công ty của mình)
+  const _post = AttendanceAPI.post, _get = AttendanceAPI.get;
+  AttendanceAPI.post = (a, d) => { d = d || {}; if (d.token && !('company' in d)) d = Object.assign({}, d, { company: currentCompany() }); return _post(a, d); };
+  AttendanceAPI.get = (a, p) => {
+    p = p || {};
+    if (a === 'getPublicConfig' && !('company' in p) && !('scope' in p)) {
+      const c = currentCompany(), sc = document.getElementById('geo-scope');
+      p = Object.assign({}, p, (c === 'ALL' || (sc && sc.value === 'global' && adminRole === 'super')) ? { scope: 'global' } : { company: c });
+    }
+    return _get(a, p);
+  };
+})();
 let dashBusy = false, map = null, markersLayer = null, fenceLayer = null;
 let geofence = { lat: null, lng: null, radius: 100, enabled: false };
 let pmccSql = '', pmccName = 'log_QR_PMCC.sql', drawPeople = [], cancelTarget = null;
@@ -205,7 +260,7 @@ window.addEventListener('load', () => {
   $('pmcc-from').value = fmtDate(f); $('pmcc-to').value = fmtDate(t);
   $('dat-from').value = fmtDate(f); $('dat-to').value = fmtDate(t);
   $('draw-date').value = fmtDate(t); $('audit-date').value = fmtDate(t);
-  if (adminToken) { showDashboard(); loadDashboardData(); loadGeofenceConfig(); }
+  if (adminToken) { try { applySession(JSON.parse(sessionStorage.getItem('adminSession') || '{}')); } catch (e) {} showDashboard(); loadDashboardData(); loadGeofenceConfig(); }
 });
 
 $('login-form').addEventListener('submit', e => { e.preventDefault(); handleLogin(); });
@@ -219,6 +274,7 @@ function handleLogin() {
     btn.disabled = false; btn.textContent = 'Đăng nhập';
     if (res && res.success) {
       adminToken = res.token; sessionStorage.setItem('adminToken', adminToken);
+      applySession(res);
       showDashboard(); loadDashboardData(); loadGeofenceConfig();
     } else {
       err.textContent = (res && res.message) || 'Đăng nhập không thành công.'; err.classList.remove('hidden');
@@ -227,13 +283,90 @@ function handleLogin() {
 }
 
 function handleLogout() {
-  const token = adminToken; adminToken = ''; sessionStorage.removeItem('adminToken');
+  const token = adminToken; adminToken = ''; sessionStorage.removeItem('adminToken'); sessionStorage.removeItem('adminSession'); sessionStorage.removeItem('adminCompanySel');
   AttendanceAPI.post('logoutAdmin', { token }).catch(() => {});
   showLogin();
 }
 
+function applySession(s) {
+  s = s || {};
+  adminRole = s.role || ''; adminTenant = !!s.tenant; adminCompanies = s.companies || []; adminSess = s;
+  sessionStorage.setItem('adminSession', JSON.stringify({ role: adminRole, tenant: adminTenant, companies: adminCompanies, user: s.user || '', company: s.company || '' }));
+  rebuildCompanySelect();
+  $('btn-chpw').classList.toggle('hidden', adminRole !== 'company');
+  $('company-admin-card').classList.toggle('hidden', adminRole !== 'super');
+  if (adminRole === 'super') loadCompanies();
+}
+
+function rebuildCompanySelect() {
+  const sel = $('company-select'), prev = sessionStorage.getItem('adminCompanySel');
+  sel.innerHTML = '';
+  if (adminTenant) {
+    if (adminRole === 'super') sel.add(new Option('★ Tất cả công ty', 'ALL'));
+    adminCompanies.forEach(c => sel.add(new Option(c.name + (c.active ? '' : ' (tắt)'), c.id)));
+    if (prev && Array.from(sel.options).some(o => o.value === prev)) sel.value = prev;
+  }
+  sel.classList.toggle('hidden', !(adminTenant && adminRole === 'super'));
+  const co = adminCompanies[0];
+  $('role-badge').textContent = adminRole === 'super' ? 'Super admin' : (adminTenant && co ? 'Admin · ' + co.name : 'Admin');
+  $('geo-scope-wrap').classList.toggle('hidden', !(adminRole === 'super' && adminTenant));
+  syncGeoScope(false);
+  updateScopeNote();
+}
+
+// Chọn "Tất cả công ty" thì chỉ lưu được vị trí chung; chọn một công ty thì mặc định lưu vị trí riêng của công ty đó.
+function syncGeoScope(force) {
+  const sc = $('geo-scope'), all = currentCompany() === 'ALL';
+  if (!sc) return;
+  if (all) sc.value = 'global'; else if (force) sc.value = 'company';
+  sc.disabled = all;
+}
+
+function updateScopeNote() {
+  const el = $('scope-note'), c = currentCompany();
+  if (!adminTenant) { el.classList.add('hidden'); return; }
+  const o = Array.from($('company-select').options).find(x => x.value === c);
+  el.textContent = c === 'ALL' ? 'Phạm vi xuất PMCC/ATTLOG và bốc thăm: TẤT CẢ công ty. Chọn một công ty ở đầu trang để chỉ xử lý công ty đó.'
+    : 'Phạm vi xuất PMCC/ATTLOG, hậu kiểm và bốc thăm: ' + (o ? o.textContent : (adminCompanies[0] ? adminCompanies[0].name : '')) + '.' + (adminRole === 'super' ? ' Chọn "Tất cả công ty" ở đầu trang để bốc thăm/xuất toàn bộ.' : '');
+  el.classList.remove('hidden');
+}
+
+function onCompanyChange() {
+  sessionStorage.setItem('adminCompanySel', currentCompany());
+  syncGeoScope(true);
+  updateScopeNote(); resetDrawResults(); drawPeople = []; $('draw-list').innerHTML = ''; $('draw-msg').textContent = 'Chưa tải danh sách.';
+  loadDashboardData(); loadGeofenceConfig();
+}
+
+function pickCompany(id) { const sel = $('company-select'); sel.value = id; onCompanyChange(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+
+function loadOverview(silent) {
+  dashBusy = true;
+  const spinner = $('loading-spinner'), err = $('page-error');
+  if (!silent) spinner.classList.remove('hidden');
+  err.classList.add('hidden');
+  AttendanceAPI.post('saOverview', { token: adminToken, date: $('filter-date').value }).then(res => {
+    dashBusy = false; spinner.classList.add('hidden');
+    if (!res || !res.success) {
+      if (res && String(res.message || '').includes('Phiên đăng nhập')) handleLogout();
+      err.textContent = (res && res.message) || 'Không tải được tổng quan.'; err.classList.remove('hidden'); return;
+    }
+    const sum = k => res.companies.reduce((n, c) => n + (c[k] || 0), 0);
+    $('stat-total').textContent = sum('total'); $('stat-present').textContent = sum('checkedIn');
+    $('stat-late').textContent = sum('late'); $('stat-absent').textContent = sum('absent');
+    masterData = []; applyFiltersAndSearch(); renderAttendanceMap(true);
+    $('overview-body').innerHTML = res.companies.map(c => c.error
+      ? `<tr class="border-t"><td class="px-3 py-2 font-semibold">${esc(c.name)} <span class="text-xs text-slate-400">${esc(c.id)}</span></td><td colspan="6" class="px-3 py-2 text-red-600">⚠ ${esc(c.error)}</td></tr>`
+      : `<tr class="cursor-pointer border-t hover:bg-slate-50" onclick="pickCompany('${esc(c.id)}')"><td class="px-3 py-2 font-semibold">${esc(c.name)} <span class="text-xs text-slate-400">${esc(c.id)}</span></td><td class="px-3 py-2">${c.total}</td><td class="px-3 py-2 text-emerald-600">${c.checkedIn}</td><td class="px-3 py-2">${c.inShift}</td><td class="px-3 py-2 text-amber-600">${c.late}</td><td class="px-3 py-2 text-rose-600">${c.absent}</td><td class="px-3 py-2">${c.warning}</td></tr>`).join('');
+    $('overview-card').classList.remove('hidden');
+    $('last-update').textContent = '· Cập nhật ' + new Date().toLocaleTimeString('vi-VN');
+  }).catch(e => { dashBusy = false; spinner.classList.add('hidden'); err.textContent = 'Lỗi máy chủ: ' + e.message; err.classList.remove('hidden'); });
+}
+
 function loadDashboardData(silent) {
   if (!adminToken || dashBusy) return;
+  if (currentCompany() === 'ALL') { loadOverview(silent); return; }
+  $('overview-card').classList.add('hidden');
   dashBusy = true;
   const spinner = $('loading-spinner'), err = $('page-error');
   if (!silent) spinner.classList.remove('hidden');
@@ -267,7 +400,7 @@ function initAttendanceMap() {
 function loadGeofenceConfig() {
   AttendanceAPI.get('getPublicConfig').then(r => {
     if (r && r.geofence) {
-      geofence = r.geofence;
+      geofence = r.geofence; geofence.scope = r.scope;
       $('geo-lat').value = geofence.lat == null ? '' : geofence.lat;
       $('geo-lng').value = geofence.lng == null ? '' : geofence.lng;
       $('geo-radius').value = 100;
@@ -279,7 +412,7 @@ function loadGeofenceConfig() {
 function updateGeoStatus() {
   const el = $('geo-status');
   if (geofence.enabled) {
-    el.textContent = 'Đang áp dụng · ' + geofence.radius + ' m';
+    el.textContent = 'Đang áp dụng · ' + geofence.radius + ' m' + (adminTenant ? (geofence.scope === 'company' ? ' · vị trí riêng của công ty' : ' · vị trí chung') : '');
     el.className = 'rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700';
   } else {
     el.textContent = 'Chưa cấu hình khu vực';
@@ -297,9 +430,9 @@ function captureAdminLocation() {
 
 function saveGeofenceConfig() {
   const lat = Number($('geo-lat').value), lng = Number($('geo-lng').value), radius = 100;
-  AttendanceAPI.post('saveGeofence', { token: adminToken, lat, lng, radius }).then(r => {
+  AttendanceAPI.post('saveGeofence', { token: adminToken, lat, lng, radius, scope: (adminRole === 'super' && adminTenant) ? $('geo-scope').value : '' }).then(r => {
     if (!r || !r.success) { alert((r && r.message) || 'Không lưu được.'); return; }
-    geofence = r.geofence; updateGeoStatus(); renderAttendanceMap(); alert(r.message);
+    geofence = r.geofence; geofence.scope = r.scope; updateGeoStatus(); renderAttendanceMap(); alert(r.message); if (adminRole === 'super' && adminTenant && r.scope === 'company') loadCompanies();
   }).catch(e => alert(e.message));
 }
 
@@ -468,6 +601,80 @@ function ddAutoRefresh() {
 setInterval(ddAutoRefresh, AUTO_REFRESH_MS);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) ddAutoRefresh(); });
 
+// ---------- Quản lý công ty (super admin) ----------
+function coMsg(html, bad) {
+  const m = $('co-msg');
+  m.className = 'rounded-lg border p-3 text-sm ' + (bad ? 'border-red-200 bg-red-50 text-red-700' : 'border-emerald-200 bg-emerald-50 text-emerald-800');
+  m.innerHTML = html;
+}
+
+function checkHtml(c) {
+  if (!c) return '';
+  const li = a => a.map(x => `<li>${esc(x)}</li>`).join('');
+  return (c.ok ? '✅ Kết nối và danh sách hợp lệ' : '⛔ Cần xử lý') + (c.staff ? ` · ${c.staff.count} nhân viên` : '') +
+    ((c.problems || []).length ? `<ul class="ml-5 list-disc">${li(c.problems)}</ul>` : '') +
+    ((c.warnings || []).length ? `<ul class="ml-5 list-disc text-amber-700">${li(c.warnings)}</ul>` : '');
+}
+
+function loadCompanies() {
+  AttendanceAPI.post('saListCompanies', { token: adminToken }).then(res => {
+    if (!res || !res.success) return;
+    coList = res.companies || [];
+    if (res.shareWith) $('co-share-with').textContent = res.shareWith;
+    renderCompanies();
+  }).catch(() => {});
+}
+
+function renderCompanies() {
+  $('co-body').innerHTML = coList.length ? coList.map(c => `<tr class="border-t"><td class="px-3 py-2 font-semibold">${esc(c.id)}</td><td class="px-3 py-2">${esc(c.name)}</td><td class="px-3 py-2">${esc(c.adminUser) || '<span class="text-slate-400">chưa có</span>'}</td><td class="px-3 py-2">${c.sql ? 'Có · ' + esc(c.sqlGroup) : 'Không'}</td><td class="px-3 py-2">${c.geoOwn ? 'Riêng' : 'Chung'}</td><td class="px-3 py-2">${c.active ? 'Hoạt động' : '<span class="text-slate-400">Tắt</span>'}</td><td class="px-3 py-2 text-xs text-slate-600">${esc(c.note)}</td><td class="px-3 py-2 whitespace-nowrap"><button onclick="editCompany('${esc(c.id)}')" class="rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-50">Sửa</button> <button onclick="recheckCompany('${esc(c.id)}')" class="rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-50">Kiểm tra</button></td></tr>`).join('')
+    : '<tr><td colspan="8" class="px-3 py-3 text-slate-500">Chưa có công ty nào (đang chạy chế độ một công ty).</td></tr>';
+  adminTenant = coList.some(c => c.active);
+  adminCompanies = coList.map(c => ({ id: c.id, name: c.name, active: c.active, geoOwn: c.geoOwn, sql: c.sql }));
+  rebuildCompanySelect();
+}
+
+function newCompany() {
+  ['co-id', 'co-name', 'co-sheet', 'co-folder', 'co-user', 'co-pass'].forEach(i => { $(i).value = ''; });
+  $('co-id').readOnly = false; $('co-group').value = 'MAIN'; $('co-sql').checked = true; $('co-geo').checked = false; $('co-active').checked = true;
+  $('co-msg').classList.add('hidden');
+}
+
+function editCompany(id) {
+  const c = coList.find(x => x.id === id); if (!c) return;
+  $('co-id').value = c.id; $('co-id').readOnly = true; $('co-name').value = c.name; $('co-sheet').value = c.sheetUrl; $('co-folder').value = c.folderUrl;
+  $('co-user').value = c.adminUser; $('co-pass').value = ''; $('co-group').value = c.sqlGroup || 'MAIN';
+  $('co-sql').checked = c.sql; $('co-geo').checked = c.geoOwn; $('co-active').checked = c.active;
+  $('co-msg').classList.add('hidden'); $('co-id').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+function saveCompany() {
+  const btn = $('co-save'); btn.disabled = true; btn.textContent = 'Đang lưu và kiểm tra...';
+  AttendanceAPI.post('saSaveCompany', {
+    token: adminToken, id: $('co-id').value.trim(), name: $('co-name').value.trim(), sheetUrl: $('co-sheet').value.trim(), folderUrl: $('co-folder').value.trim(),
+    adminUser: $('co-user').value.trim(), adminPass: $('co-pass').value, sqlGroup: $('co-group').value.trim() || 'MAIN',
+    sql: $('co-sql').checked, geoOwn: $('co-geo').checked, active: $('co-active').checked
+  }).then(res => {
+    btn.disabled = false; btn.textContent = 'Lưu & kiểm tra kết nối';
+    if (!res || !res.success) { if (res && String(res.message || '').includes('Phiên đăng nhập')) handleLogout(); coMsg(esc((res && res.message) || 'Không lưu được.'), true); return; }
+    coList = res.companies || coList; renderCompanies(); $('co-pass').value = '';
+    coMsg(esc(res.message) + '<br>' + checkHtml(res.check), !(res.check && res.check.ok));
+  }).catch(e => { btn.disabled = false; btn.textContent = 'Lưu & kiểm tra kết nối'; coMsg('Lỗi kết nối: ' + esc(e.message), true); });
+}
+
+function recheckCompany(id) {
+  coMsg('Đang kiểm tra ' + esc(id) + '...');
+  AttendanceAPI.post('saCheckCompany', { token: adminToken, id }).then(res => {
+    if (!res || !res.success) { coMsg(esc((res && res.message) || 'Không kiểm tra được.'), true); return; }
+    coList = res.companies || coList; renderCompanies(); coMsg(esc(id) + ': ' + checkHtml(res.check), !res.check.ok);
+  }).catch(e => coMsg('Lỗi kết nối: ' + esc(e.message), true));
+}
+
+function changeMyPassword() {
+  const o = prompt('Mật khẩu hiện tại:'); if (o === null) return;
+  const n = prompt('Mật khẩu mới (ít nhất 8 ký tự):'); if (n === null) return;
+  AttendanceAPI.post('changeMyPassword', { token: adminToken, oldPassword: o, newPassword: n }).then(r => alert((r && r.message) || 'Không đổi được mật khẩu.')).catch(e => alert('Lỗi kết nối: ' + e.message));
+}
+
 // ---------- Cancel ----------
 function openCancel(row) {
   const r = masterData.find(x => x.row === row); if (!r) return;
@@ -517,6 +724,14 @@ function buildPmccSql(res, somay) {
   return L.join('\r\n');
 }
 
+function exportWarnHtml(res) {
+  const out = [];
+  if ((res.conflicts || []).length) out.push(`<br>⛔ <b>${res.conflicts.length}</b> Mã chấm công bị trùng giữa các công ty trong cùng nhóm SQL (${res.conflicts.slice(0, 8).map(c => esc(c.ac) + ' [' + c.companies.map(esc).join(' &amp; ') + ']').join(', ')}). Các lượt này sẽ bị gộp vào cùng một nhân viên PMCC: hãy sửa Mã chấm công trước khi ghi vào PMCC.`);
+  if ((res.errors || []).length) out.push(`<br>⚠ Không đọc được: ${res.errors.map(e => esc(e.company) + ' (' + esc(e.message) + ')').join('; ')}`);
+  if ((res.groups || []).length > 1) out.push(`<br>⚠ Các công ty thuộc ${res.groups.length} nhóm SQL (${res.groups.map(esc).join(', ')}) tức nhiều database PMCC khác nhau: nên xuất riêng từng công ty.`);
+  return out.join('');
+}
+
 function pmccMsg(html, bad) {
   const m = $('pmcc-msg');
   m.className = 'rounded-lg border p-3 text-sm ' + (bad ? 'border-red-200 bg-red-50 text-red-700' : 'border-slate-200 bg-slate-50 text-slate-700');
@@ -537,6 +752,7 @@ function buildPmccScript() {
     const parts = [`<b>${(res.punches || []).length}</b> lượt vào/ra, <b>${(res.cancels || []).length}</b> lượt đã hủy.`];
     if ((res.noAc || []).length) parts.push(`<br>⚠ <b>${res.noAc.length}</b> mã NV chưa có Machamcong: ${res.noAc.slice(0, 15).map(x => esc(x.m)).join(', ')}`);
     if ((res.badAc || []).length) parts.push(`<br>⚠ <b>${res.badAc.length}</b> mã không hợp lệ: ${res.badAc.slice(0, 10).map(x => esc(x.m) + '=' + esc(x.ac)).join(', ')}`);
+    parts.push(exportWarnHtml(res));
     pmccMsg(parts.join(''));
   }).catch(e => { btn.disabled = false; btn.textContent = 'Tạo script SQL'; pmccMsg('Lỗi kết nối: ' + esc(e.message), true); });
 }
@@ -571,7 +787,7 @@ function downloadAttlogDat() {
     const blob = new Blob([lines.join('\r\n') + (lines.length ? '\r\n' : '')], { type: 'text/plain;charset=ascii' }), a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = 'attlog.dat'; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-    datMsg(`<b>${lines.length}</b> lượt log đã xuất.`);
+    datMsg(`<b>${lines.length}</b> lượt log đã xuất.` + exportWarnHtml(res));
   }).catch(e => { btn.disabled = false; btn.textContent = 'Xuất attlog.dat'; datMsg('Lỗi kết nối: ' + esc(e.message), true); });
 }
 
@@ -586,13 +802,14 @@ function loadDrawPeople() {
     if (!res || !res.success) { $('draw-msg').textContent = (res && res.message) || 'Không tải được danh sách.'; return; }
     const unique = new Map();
     (res.people || []).forEach(p => {
-      const code = String(p.code || '').trim().toUpperCase();
-      if (code && !unique.has(code)) unique.set(code, {...p, code});
+      const code = String(p.code || '').trim().toUpperCase(), key = (p.company || '') + '|' + code;
+      if (code && !unique.has(key)) unique.set(key, {...p, code});
     });
     drawPeople = Array.from(unique.values());
-    $('draw-msg').textContent = 'Có ' + drawPeople.length + ' người đủ điều kiện (đã loại mã nhân viên trùng).';
+    const errTxt = (res.errors || []).length ? ' ⚠ Không đọc được: ' + res.errors.map(e => e.company + ' (' + e.message + ')').join('; ') : '';
+    $('draw-msg').textContent = 'Có ' + drawPeople.length + ' người đủ điều kiện' + (currentCompany() === 'ALL' ? ' (toàn bộ công ty; mã trùng giữa các công ty là người khác nhau)' : ' (đã loại mã nhân viên trùng)') + '.' + errTxt;
     $('draw-list').innerHTML = drawPeople.length
-      ? '<ol class="list-decimal pl-6">' + drawPeople.map(x => `<li>${esc(x.code)} — ${esc(x.name)} (${esc(x.inTime)}${x.outTime ? ' → ' + esc(x.outTime) : ' — đang có mặt'})</li>`).join('') + '</ol>'
+      ? '<ol class="list-decimal pl-6">' + drawPeople.map(x => `<li>${x.company ? '[' + esc(x.company) + '] ' : ''}${esc(x.code)} — ${esc(x.name)} (${esc(x.inTime)}${x.outTime ? ' → ' + esc(x.outTime) : ' — đang có mặt'})</li>`).join('') + '</ol>'
       : 'Không có nhân viên phù hợp.';
   }).catch(e => $('draw-msg').textContent = 'Lỗi: ' + e.message);
 }
@@ -638,9 +855,9 @@ async function drawLuckyWinner() {
       const winner = pool.splice(secureRandomIndex(pool.length), 1)[0];
       winners.push(winner);
       $('draw-winner-name').textContent = '🎉 ' + (winner.name || winner.code);
-      $('draw-winner-code').textContent = `Mã NV: ${winner.code} · Vào: ${winner.inTime}${winner.outTime ? ' · Ra: ' + winner.outTime : ' · Đang có mặt'}`;
+      $('draw-winner-code').textContent = `${winner.company ? 'Công ty: ' + (winner.companyName || winner.company) + ' · ' : ''}Mã NV: ${winner.code} · Vào: ${winner.inTime}${winner.outTime ? ' · Ra: ' + winner.outTime : ' · Đang có mặt'}`;
       $('draw-results').insertAdjacentHTML('beforeend',
-        `<div class="rounded-lg border border-amber-200 bg-amber-50 p-3"><b>Giải ${round + 1}: ${esc(winner.name || winner.code)}</b><div class="text-sm text-slate-600">${esc(winner.code)} · ${esc(winner.inTime || '')}</div></div>`);
+        `<div class="rounded-lg border border-amber-200 bg-amber-50 p-3"><b>Giải ${round + 1}: ${esc(winner.name || winner.code)}</b><div class="text-sm text-slate-600">${winner.company ? esc(winner.companyName || winner.company) + ' · ' : ''}${esc(winner.code)} · ${esc(winner.inTime || '')}</div></div>`);
       await new Promise(resolve => setTimeout(resolve, 350));
     }
     $('draw-msg').textContent = `Đã chọn ${winners.length} người từ ${drawPeople.length} nhân viên đủ điều kiện. Không có người trúng lặp trong lượt quay này.`;
