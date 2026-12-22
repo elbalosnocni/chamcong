@@ -278,12 +278,14 @@ function staffColumns_(sh) {
     bophan: find(['bophan'], 3),
     chucvu: find(['chucvu'], 4),
     ac: find(['maac', 'ac', 'acno', 'acid', 'macc', 'machamcong'], 5),
-    photo: find(['anh', 'hinhanh', 'linkanh', 'anhhoso', 'anhnhanvien', 'photo', 'avatar'], -1)
+    photo: find(['anh', 'hinhanh', 'linkanh', 'anhhoso', 'anhnhanvien', 'photo', 'avatar'], -1),
+    status: find(['trangthai', 'tinhtrang', 'nghiviec', 'status'], -1),
+    leaveDate: find(['ngaynghi', 'ngaynghiviec', 'ngaythoiviec', 'ngaythoiviecnghi'], -1)
   };
 }
 
 function loadAllStaff_() {
-  return cacheJson_(ckey_('staff:all:v2'), 600, function () {
+  return cacheJson_(ckey_('staff:all:v3'), 600, function () {
     var sh = getStaffSheet_(), last = sh.getLastRow();
     if (last < 2) return null;
     var cols = staffColumns_(sh);
@@ -301,7 +303,9 @@ function loadAllStaff_() {
         bophan: cell(r, cols.bophan),
         chucvu: cell(r, cols.chucvu),
         ac: cell(r, cols.ac),
-        photo: cols.photo >= 0 ? cell(r, cols.photo) : ''
+        photo: cols.photo >= 0 ? cell(r, cols.photo) : '',
+        status: cols.status >= 0 ? cell(r, cols.status) : '',
+        leaveDate: cols.leaveDate >= 0 ? cell(r, cols.leaveDate) : ''
       };
     });
     return Object.keys(out).length ? out : null;
@@ -1470,6 +1474,14 @@ function saveImageAuditDecision_(d) {
   } finally { lock.releaseLock(); }
 }
 
+// Nhân viên đã nghỉ: có "Ngày nghỉ" hoặc cột Trạng thái/Tình trạng ghi nghỉ việc / thôi việc / resigned / inactive.
+function isInactiveStaff_(st) {
+  if (!st) return false;
+  if (st.leaveDate) return true;
+  var v = normHeader_(st.status);
+  return !!v && /(nghi|thoiviec|resign|inactive|off|terminated)/.test(v) && !/(dangl|working|active$)/.test(v);
+}
+
 // ===== HẬU KIỂM AI HÀNG LOẠT (nhiều ngày) =====
 function getAuditBatch_(token, from, to, withRefs, company) {
   var g = guard_(token, company); if (g) return g;
@@ -1487,6 +1499,9 @@ function getAuditBatch_(token, from, to, withRefs, company) {
     rows = rows.concat(r.rows || []); done++; meta = r;
   }
   var out = { success: true, from: from, to: to, days: done, rows: rows, count: rows.length, referenceCount: meta.referenceCount || 0, referenceTruncated: !!meta.referenceTruncated };
+  var allStaff = loadAllStaff_() || {}, activeCodes = [], inactiveCount = 0;
+  Object.keys(allStaff).forEach(function (c) { if (isInactiveStaff_(allStaff[c])) inactiveCount++; else activeCodes.push(c); });
+  out.activeCodes = activeCodes; out.inactiveCount = inactiveCount; out.staffTotal = Object.keys(allStaff).length;
   if (withRefs) {
     var map = getReferenceMap_(), staff = loadAllStaff_() || {}, refs = [];
     Object.keys(map.byCode).forEach(function (c) {
@@ -1919,7 +1934,7 @@ function checkCompany_(id) {
     if (ss) {
       try { ss.setSpreadsheetTimeZone(TZ); getLogSheet_(); getCancelSheet_(); getStaffSheet_(); }
       catch (e) { rep.problems.push('Không ghi được vào Google Sheet của công ty (cần quyền Chỉnh sửa): ' + e); }
-      CacheService.getScriptCache().remove(ckey_('staff:all:v2'));
+      CacheService.getScriptCache().remove(ckey_('staff:all:v3'));
       try {
         var a = auditStaff_(); rep.staff = a;
         if (!a.count) rep.warnings.push('Sheet NhanVien chưa có nhân viên nào (công ty cần tự nhập danh sách).');

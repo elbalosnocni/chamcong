@@ -196,6 +196,7 @@
                 <label title="Chỉ dùng khi bật kiểm tra chéo: nếu ảnh điểm danh giống chính chủ nhất toàn công ty và đạt điểm này thì chấp nhận (ảnh hồ sơ cũ)">Điểm tối thiểu theo xếp hạng (%)<input id="aib-floor" type="number" min="1" max="99" value="30" class="mt-1 block w-full rounded-lg border border-slate-300 px-2 py-2"></label>
                 <label>Tải song song<select id="aib-conc" class="mt-1 block w-full rounded-lg border border-slate-300 px-2 py-2"><option value="2">2 (chậm, an toàn)</option><option value="4" selected>4 (khuyên dùng)</option><option value="6">6 (nhanh)</option></select></label>
               </div>
+              <label class="flex items-start gap-2 text-sm"><input id="aib-active" type="checkbox" checked class="mt-1 h-4 w-4"><span><b>Chỉ đối chiếu nhân viên đang làm</b> — thư viện ảnh hồ sơ chỉ gồm mã có trong sheet NhanVien và không bị đánh dấu nghỉ (cột "Ngày nghỉ", hoặc cột "Trạng thái"/"Tình trạng" ghi nghỉ việc/thôi việc). Ảnh của người đã nghỉ trong thư mục máy tính được bỏ qua, không cần xóa file.</span></label>
               <label class="flex items-start gap-2 text-sm"><input id="aib-cross" type="checkbox" class="mt-1 h-4 w-4"><span><b>Kiểm tra chéo toàn bộ nhân viên</b> — so mỗi ảnh điểm danh với ảnh hồ sơ của mọi nhân viên để phát hiện nghi vấn chấm hộ (ảnh giống người khác hơn giống chính chủ). Lần chạy đầu phải tải toàn bộ ảnh hồ sơ nên lâu hơn; những lần sau dùng bộ nhớ đệm trên máy. <b>Nên bật khi ảnh hồ sơ cũ hoặc chưa cắt thẻ</b>: AI chấp nhận theo xếp hạng (đúng người giống nhất toàn công ty) dù điểm tuyệt đối thấp.</span></label>
               <div class="flex flex-wrap items-center gap-2">
                 <button id="aib-start" type="button" onclick="aibStart()" class="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white">Chạy AI tự động</button>
@@ -1366,7 +1367,9 @@ async function aibStart() {
     // Thư viện đối chiếu chéo
     let gallery = [];
     if (cross) {
-      const codes = Array.from(new Set([...ctx.server.keys(), ...auditLocalFiles.keys()])).filter(c => !auditLocalAmbiguous.has(c) && !ctx.ambiguous.has(c));
+      let codes = Array.from(new Set([...ctx.server.keys(), ...auditLocalFiles.keys()])).filter(c => !auditLocalAmbiguous.has(c) && !ctx.ambiguous.has(c));
+      const before = codes.length;
+      if ($('aib-active').checked && (r.activeCodes || []).length) { const act = new Set(r.activeCodes); codes = codes.filter(c => act.has(c)); aibSetStatus(`Thư viện đối chiếu: ${codes.length} người đang làm (bỏ ${before - codes.length} mã đã nghỉ hoặc không có trong danh sách nhân viên).`); await aibSleep(600); }
       let gi = 0, done = 0;
       await Promise.all(Array.from({ length: conc }, async () => {
         while (!AIB.stop) {
