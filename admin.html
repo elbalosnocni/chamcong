@@ -103,6 +103,7 @@
           <label class="text-sm">Bán kính (m)<input id="geo-radius" type="number" value="100" readonly class="mt-1 w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2"></label>
           <div class="flex items-end gap-2"><button onclick="captureAdminLocation()" class="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm hover:bg-slate-50">Lấy GPS hiện tại</button><button onclick="saveGeofenceConfig()" class="flex-1 rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-700">Lưu khu vực</button></div>
         </div>
+        <div class="mt-3 flex flex-wrap items-center gap-2 text-sm"><button type="button" onclick="repairSheetFormulas()" class="rounded-lg border border-slate-300 px-3 py-2 hover:bg-slate-50">Sửa lỗi công thức #ERROR! trong sheet chấm công</button><span id="repair-msg" class="text-xs text-slate-600">Dùng khi Google Sheet của công ty đặt khu vực dùng dấu ; và các ô Số giờ / Ảnh vào / Ảnh ra báo #ERROR!.</span></div>
         <div id="attendance-map" class="h-80 w-full rounded-xl border border-slate-200"></div>
       </section>
 
@@ -1474,6 +1475,11 @@ function aibCsv() {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `hau-kiem-ai_${$('aib-from').value}_${$('aib-to').value}.csv`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 $('aib-from').value = $('aib-to').value = fmtDate(new Date());
+
+function repairSheetFormulas() {
+  const m = $('repair-msg'); m.textContent = 'Đang kiểm tra và sửa công thức...';
+  AttendanceAPI.post('repairFormulas', { token: adminToken }).then(r => { m.textContent = (r && r.message) || 'Không sửa được.'; }).catch(e => { m.textContent = 'Lỗi: ' + e.message; });
+}
 </script>
 </body>
 </html>

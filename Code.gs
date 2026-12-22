@@ -120,6 +120,7 @@ function doPost(e) {
     else if (action === 'saveImageAuditDecision') result = saveImageAuditDecision_(d);
     else if (action === 'getAuditBatch') result = getAuditBatch_(d.token, d.from, d.to, d.withRefs, d.company);
     else if (action === 'saveImageAuditBatch') result = saveImageAuditBatch_(d);
+    else if (action === 'repairFormulas') result = repairFormulas_(d.token, d.company);
     else if (action === 'setReviewPhotoSheet') result = setReviewPhotoSheet_(d.token, d.sheetUrl, d.company);
     else if (action === 'getReviewDrivePhoto') result = getPhoto(d.token, d.fileId, d.company);
     else if (action === 'saListCompanies') result = saListCompanies(d.token);
@@ -407,6 +408,84 @@ function rowDateIso_(v) {
   return p.length === 3 ? (p[2] + '-' + p[1].padStart(2, '0') + '-' + p[0].padStart(2, '0')) : '';
 }
 
+// ---------- Công thức tương thích mọi ngôn ngữ/khu vực của Google Sheet ----------
+// Sheet đặt khu vực dùng dấu ";" (và "," làm dấu thập phân) có thể báo #ERROR! với công thức viết dấu ",".
+// setFormulaSafe_ ghi công thức, kiểm tra kết quả; nếu lỗi thì tự thử cú pháp còn lại và nhớ cách đúng cho từng Sheet.
+function toSemicolonFormula_(f) {
+  var out = '', inQ = false;
+  for (var i = 0; i < f.length; i++) {
+    var ch = f.charAt(i);
+    if (ch === '"') inQ = !inQ;
+    out += (ch === ',' && !inQ) ? ';' : ch;
+  }
+  return out;
+}
+function isFormulaError_(v) { return typeof v === 'string' && /^#(ERROR|NAME|VALUE|REF|DIV|N\/A)/i.test(v); }
+function setFormulaSafe_(range, formula) {
+  var ssId = range.getSheet().getParent().getId(), props = PropertiesService.getScriptProperties(), cache = CacheService.getScriptCache();
+  var mode = props.getProperty('FSEP:' + ssId) || ',';
+  var verified = cache.get('FSEP_OK:' + ssId) === mode;
+  range.setFormula(mode === ';' ? toSemicolonFormula_(formula) : formula);
+  if (verified) return range;
+  if (isFormulaError_(range.getValue())) {
+    var other = mode === ';' ? ',' : ';';
+    range.setFormula(other === ';' ? toSemicolonFormula_(formula) : formula);
+    if (isFormulaError_(range.getValue())) return range; // vẫn lỗi: không đổi chế độ, không ghi nhớ
+    props.setProperty('FSEP:' + ssId, other); mode = other;
+  }
+  cache.put('FSEP_OK:' + ssId, mode, 21600);
+  return range;
+}
+
+// Sửa các ô Số giờ / Ảnh vào / Ảnh ra đang báo lỗi công thức (#ERROR!...) trong sheet chấm công của công ty hiện tại.
+function repairFormulasCurrent_() {
+  var sh = getLogSheet_(), last = sh.getLastRow();
+  if (last < 2) return { fixed: 0, remaining: 0, rows: 0 };
+  var width = Math.max(C.PHOTO_OUT, C.IN);
+  var rng = sh.getRange(2, 1, last - 1, width), vals = rng.getValues(), forms = rng.getFormulas();
+  var fixed = 0, remaining = 0, started = Date.now();
+  for (var i = 0; i < vals.length; i++) {
+    var row = i + 2;
+    var jobs = [];
+    if (isFormulaError_(vals[i][C.HOURS - 1]) && isDate_(vals[i][C.IN - 1])) jobs.push([C.HOURS, hoursFormula_(row)]);
+    [C.PHOTO_IN, C.PHOTO_OUT].forEach(function (col) {
+      if (!isFormulaError_(vals[i][col - 1])) return;
+      var m = String(forms[i][col - 1] || '').match(/HYPERLINK\s*\(\s*"([^"]+)"/i);
+      if (m) jobs.push([col, '=HYPERLINK("' + m[1] + '","Xem ảnh")']);
+    });
+    for (var j = 0; j < jobs.length; j++) {
+      if (Date.now() - started > 240000) { remaining++; continue; }
+      var cell = sh.getRange(row, jobs[j][0]);
+      setFormulaSafe_(cell, jobs[j][1]);
+      if (jobs[j][0] === C.HOURS) cell.setNumberFormat('0.00');
+      fixed++;
+    }
+  }
+  return { fixed: fixed, remaining: remaining, rows: vals.length };
+}
+
+function repairFormulas_(token, company) {
+  var g = guard_(token, company); if (g) return g;
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    var r = repairFormulasCurrent_();
+    return { success: true, fixed: r.fixed, remaining: r.remaining, message: r.fixed ? ('Đã sửa ' + r.fixed + ' ô công thức bị lỗi.' + (r.remaining ? ' Còn ' + r.remaining + ' ô, hãy chạy lại.' : '')) : 'Không có ô công thức nào bị lỗi.' };
+  } finally { lock.releaseLock(); }
+}
+
+// Chạy tay trong trình soạn thảo Apps Script: sửa lỗi công thức cho TẤT CẢ công ty (hoặc sheet chính nếu chưa dùng nhiều công ty).
+function suaCongThucTatCaCongTy() {
+  var out = [];
+  var all = getCompanies_(), ids = Object.keys(all).filter(function (k) { return all[k].active && all[k].sheetId; });
+  if (!ids.length) { CTX_ = null; var r0 = repairFormulasCurrent_(); out.push('Sheet chính: sửa ' + r0.fixed + ' ô'); }
+  ids.forEach(function (id) {
+    try { useCompany_(id); var r = repairFormulasCurrent_(); out.push(id + ': sửa ' + r.fixed + ' ô' + (r.remaining ? ' (còn ' + r.remaining + ', chạy lại)' : '')); }
+    catch (e) { out.push(id + ': lỗi - ' + e.message); }
+  });
+  Logger.log(out.join('\n'));
+  return out.join('\n');
+}
+
 function hoursFormula_(row) {
   return '=IF(AND(ISNUMBER(D' + row + '),ISNUMBER(E' + row + ')),MAX(0,ROUND((E' + row + '-D' + row + ')*24-' + BREAK_MINUTES + '/60,2)),"")';
 }
@@ -571,19 +650,19 @@ function submitCheckin(data) {
       sh.getRange(row, C.DATE).setNumberFormat('dd/MM/yyyy');
       sh.getRange(row, C.IN).setNumberFormat('dd/MM/yyyy HH:mm:ss');
       sh.getRange(row, C.OUT).setNumberFormat('dd/MM/yyyy HH:mm:ss');
-      sh.getRange(row, C.HOURS).setFormula(hoursFormula_(row)).setNumberFormat('0.00');
-      sh.getRange(row, C.PHOTO_IN).setFormula(link);
+      setFormulaSafe_(sh.getRange(row, C.HOURS), hoursFormula_(row)).setNumberFormat('0.00');
+      setFormulaSafe_(sh.getRange(row, C.PHOTO_IN), link);
       if (warns.length) sh.getRange(row, 1, 1, HEADERS.length).setBackground('#fde8dc');
       sqlEnqueueCheckin_('IN', now, fmt_(now, 'yyyy-MM-dd'), code, name, device, pfile.getId(), url, lat, lng, accuracy, distance, warns);
       return { ok: true, name: name, message: 'Đã vào ca lúc ' + nowTxt + ' ngày ' + today + '.' };
     }
 
     sh.getRange(prevRow, C.OUT).setValue(now).setNumberFormat('dd/MM/yyyy HH:mm:ss');
-    sh.getRange(prevRow, C.PHOTO_OUT).setFormula(link);
+    setFormulaSafe_(sh.getRange(prevRow, C.PHOTO_OUT), link);
     sh.getRange(prevRow, C.DEV_OUT).setValue(device);
     sh.getRange(prevRow, C.LAT, 1, 4).setValues([[lat, lng, accuracy, distance]]);
     sh.getRange(prevRow, C.LAT_OUT, 1, 4).setValues([[lat, lng, accuracy, distance]]);
-    sh.getRange(prevRow, C.HOURS).setFormula(hoursFormula_(prevRow)).setNumberFormat('0.00');
+    setFormulaSafe_(sh.getRange(prevRow, C.HOURS), hoursFormula_(prevRow)).setNumberFormat('0.00');
     warns.forEach(function (w) { addWarn_(sh, prevRow, w); });
     sqlEnqueueCheckin_('OUT', now, fmt_(prevIn, 'yyyy-MM-dd'), code, name, device, pfile.getId(), url, lat, lng, accuracy, distance, warns);
 
