@@ -178,6 +178,37 @@
               <button onclick="loadImageAudit()" class="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white">Tải danh sách hậu kiểm</button>
               <span id="audit-local-status" class="self-center text-xs text-slate-500">Chưa chọn thư mục máy tính.</span>
             </div>
+            <div class="rounded-xl border border-indigo-200 bg-indigo-50/40 p-3 space-y-3" id="aib-panel">
+              <div>
+                <h4 class="text-sm font-semibold text-indigo-900">AI hậu kiểm tự động (nhiều ngày)</h4>
+                <p class="text-xs text-slate-600">Tự động so khớp toàn bộ ảnh điểm danh trong khoảng ngày với ảnh hồ sơ. Nguồn ảnh hồ sơ (ưu tiên từ cao xuống thấp): thư mục trên máy tính → Google Sheet (Sheet ảnh riêng hoặc cột "Link ảnh" trong sheet NhanVien) → thư mục Google Drive (gồm thư mục con). Ảnh và đặc trưng khuôn mặt chỉ xử lý trong trình duyệt này; chỉ điểm số được lưu lên Sheet khi bạn bấm Lưu. Kết quả AI chỉ để tham khảo, không thay quyết định của người hậu kiểm.</p>
+              </div>
+              <div class="flex flex-wrap items-end gap-2">
+                <label class="text-sm min-w-[16rem] flex-1">Sheet ảnh hồ sơ riêng (tùy chọn: cột "Mã NV" + "Link ảnh")<input id="aib-ref-sheet" type="text" placeholder="Dán link Google Sheet; để trống để gỡ" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"></label>
+                <button type="button" onclick="aibSaveRefSheet()" class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm">Kết nối Sheet</button>
+              </div>
+              <div class="grid gap-3 sm:grid-cols-3 lg:grid-cols-6 text-sm">
+                <label>Từ ngày<input id="aib-from" type="date" class="mt-1 block w-full rounded-lg border border-slate-300 px-2 py-2"></label>
+                <label>Đến ngày<input id="aib-to" type="date" class="mt-1 block w-full rounded-lg border border-slate-300 px-2 py-2"></label>
+                <label>Ngưỡng khớp cao (%)<input id="aib-hi" type="number" min="1" max="100" value="70" class="mt-1 block w-full rounded-lg border border-slate-300 px-2 py-2"></label>
+                <label>Ngưỡng cần xem (%)<input id="aib-lo" type="number" min="1" max="99" value="50" class="mt-1 block w-full rounded-lg border border-slate-300 px-2 py-2"></label>
+                <label>Chênh lệch nghi chấm hộ (%)<input id="aib-margin" type="number" min="1" max="50" value="10" class="mt-1 block w-full rounded-lg border border-slate-300 px-2 py-2"></label>
+                <label>Tải song song<select id="aib-conc" class="mt-1 block w-full rounded-lg border border-slate-300 px-2 py-2"><option value="2">2 (chậm, an toàn)</option><option value="4" selected>4 (khuyên dùng)</option><option value="6">6 (nhanh)</option></select></label>
+              </div>
+              <label class="flex items-start gap-2 text-sm"><input id="aib-cross" type="checkbox" class="mt-1 h-4 w-4"><span><b>Kiểm tra chéo toàn bộ nhân viên</b> — so mỗi ảnh điểm danh với ảnh hồ sơ của mọi nhân viên để phát hiện nghi vấn chấm hộ (ảnh giống người khác hơn giống chính chủ). Lần chạy đầu phải tải toàn bộ ảnh hồ sơ nên lâu hơn; những lần sau dùng bộ nhớ đệm trên máy.</span></label>
+              <div class="flex flex-wrap items-center gap-2">
+                <button id="aib-start" type="button" onclick="aibStart()" class="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white">Chạy AI tự động</button>
+                <button id="aib-stop" type="button" onclick="aibStop()" disabled class="rounded-lg border border-rose-300 bg-white px-4 py-2 text-sm text-rose-700 disabled:opacity-40">Dừng</button>
+                <button id="aib-save" type="button" onclick="aibSave()" disabled class="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">Lưu kết quả AI vào Sheet</button>
+                <label class="flex items-center gap-1 text-xs"><input id="aib-save-review" type="checkbox" checked class="h-4 w-4"> Chỉ lưu lượt cần xem</label>
+                <button id="aib-csv" type="button" onclick="aibCsv()" disabled class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm disabled:opacity-40">Xuất CSV</button>
+              </div>
+              <div class="h-2 w-full overflow-hidden rounded bg-slate-200"><div id="aib-bar" class="h-2 bg-indigo-600" style="width:0%"></div></div>
+              <div id="aib-status" class="text-sm text-slate-700" aria-live="polite">Chưa chạy. Giữ tab này mở trong lúc AI chạy.</div>
+              <div id="aib-chips" class="flex flex-wrap gap-2 text-xs"></div>
+              <div class="flex flex-wrap items-center gap-2 text-sm"><label>Hiển thị<select id="aib-filter" onchange="aibRender()" class="ml-1 rounded-lg border border-slate-300 px-2 py-1"><option value="review">Chỉ lượt cần xem</option><option value="all">Tất cả</option></select></label><span id="aib-count" class="text-xs text-slate-500"></span></div>
+              <div class="overflow-x-auto"><table class="w-full text-left text-xs"><thead class="bg-slate-100"><tr><th class="p-2">Ngày</th><th class="p-2">Mã NV</th><th class="p-2">Họ tên</th><th class="p-2">Lượt</th><th class="p-2">Tương đồng</th><th class="p-2">Kết quả AI</th><th class="p-2">Giống nhất</th><th class="p-2"></th></tr></thead><tbody id="aib-body"></tbody></table></div>
+            </div>
             <div id="audit-msg" class="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm" aria-live="polite">Chọn ngày, kết nối Drive và/hoặc chọn thư mục ảnh máy tính, sau đó tải danh sách.</div>
             <div id="audit-summary" class="hidden grid grid-cols-2 gap-2 sm:grid-cols-4 text-sm"></div>
             <div id="audit-list" class="grid gap-3 lg:grid-cols-2"></div>
@@ -911,8 +942,8 @@ function auditImageSource(row) {
     if (!auditObjectUrls.has(row.code)) auditObjectUrls.set(row.code, URL.createObjectURL(local));
     return { url: auditObjectUrls.get(row.code), source: 'Máy tính', refId: '' };
   }
-  if (row.referenceAmbiguous) return { ambiguous: true, source: 'Google Drive' };
-  if (row.referencePhotoId) return { fileId: row.referencePhotoId, source: 'Google Drive', refId: row.referencePhotoId };
+  if (row.referenceAmbiguous) return { ambiguous: true, source: row.referenceSource || 'Google Drive' };
+  if (row.referencePhotoId) return { fileId: row.referencePhotoId, source: row.referenceSource || 'Google Drive', refId: row.referencePhotoId };
   return null;
 }
 
@@ -1113,6 +1144,262 @@ function saveAuditDecision(row, ev, ref, card) {
   }).catch(e => { msg.textContent = 'Lỗi: ' + e.message; }).finally(() => { btn.disabled = false; btn.textContent = ev.key === 'in' ? 'Lưu kết quả ảnh vào' : 'Lưu kết quả ảnh ra'; });
 }
 
+
+// =====================================================================
+// AI hậu kiểm tự động (nhiều ngày): so khớp toàn bộ ảnh điểm danh với ảnh hồ sơ ngay trên trình duyệt.
+// Embedding được lưu đệm trong IndexedDB (ảnh selfie/hồ sơ trên Drive không đổi nên dùng lại được ở lần chạy sau).
+// =====================================================================
+const AIB_LABEL = { khop: 'Khớp cao', xem: 'Cần xem', thap: 'Không khớp (thấp)', nghi: 'Nghi chấm hộ', noface: 'Không thấy mặt', multi: 'Nhiều khuôn mặt', noref: 'Thiếu ảnh hồ sơ', nosel: 'Thiếu ảnh điểm danh', badref: 'Ảnh hồ sơ không dùng được', err: 'Lỗi xử lý' };
+const AIB_REVIEW = new Set(['xem', 'thap', 'nghi', 'noface', 'multi', 'badref', 'err', 'noref', 'nosel']);
+const AIB_COLOR = { khop: 'bg-emerald-100 text-emerald-800', xem: 'bg-amber-100 text-amber-800', thap: 'bg-rose-100 text-rose-800', nghi: 'bg-rose-600 text-white', noface: 'bg-orange-100 text-orange-800', multi: 'bg-orange-100 text-orange-800', noref: 'bg-slate-200 text-slate-700', nosel: 'bg-slate-200 text-slate-700', badref: 'bg-orange-100 text-orange-800', err: 'bg-slate-300 text-slate-800' };
+const AIB = { running: false, stop: false, results: [], human: null, refCtx: null, tasksDone: 0, tasksTotal: 0 };
+const aibTmpUrls = new Set();
+const AIB_CACHE_VER = 'human3.3.6-v1';
+const aibSleep = ms => new Promise(r => setTimeout(r, ms));
+
+// Phân loại thuần (không phụ thuộc giao diện) — own/best là độ tương đồng 0..1.
+function aibClassify(o) {
+  if (o.cross && o.bestCode && o.bestCode !== o.code && o.best >= o.lo && (o.best - o.own) >= o.margin) return 'nghi';
+  if (o.own >= o.hi) return 'khop';
+  if (o.own >= o.lo) return 'xem';
+  return 'thap';
+}
+
+let aibDbPromise = null;
+function aibDb() {
+  if (!aibDbPromise) aibDbPromise = new Promise(res => {
+    try { const rq = indexedDB.open('dd_face_cache', 1); rq.onupgradeneeded = () => rq.result.createObjectStore('emb'); rq.onsuccess = () => res(rq.result); rq.onerror = () => res(null); } catch (e) { res(null); }
+  });
+  return aibDbPromise;
+}
+async function aibCacheGet(k) {
+  const db = await aibDb(); if (!db) return undefined;
+  return new Promise(res => { try { const rq = db.transaction('emb').objectStore('emb').get(AIB_CACHE_VER + '|' + k); rq.onsuccess = () => res(rq.result); rq.onerror = () => res(undefined); } catch (e) { res(undefined); } });
+}
+async function aibCachePut(k, v) {
+  const db = await aibDb(); if (!db) return;
+  return new Promise(res => { try { const tx = db.transaction('emb', 'readwrite'); tx.objectStore('emb').put(v, AIB_CACHE_VER + '|' + k); tx.oncomplete = () => res(); tx.onerror = () => res(); tx.onabort = () => res(); } catch (e) { res(); } });
+}
+
+let aibLock = Promise.resolve();
+function aibSerial(fn) { const p = aibLock.then(fn); aibLock = p.catch(() => {}); return p; } // Human chỉ chạy 1 detect() tại một thời điểm
+
+async function aibEmbedSrc(src) {
+  try {
+    const canvas = await auditToCanvas(src, 800);
+    try {
+      const res = await AIB.human.detect(canvas), faces = (res && res.face) || [];
+      if (!faces.length) return { x: 'noface' };
+      if (faces.length > 1) return { x: 'multi' };
+      const e = faces[0].embedding;
+      return e && e.length ? { e: Float32Array.from(e) } : { x: 'noface' };
+    } finally { canvas.width = canvas.height = 0; }
+  } catch (e) { return { x: 'err' }; }
+}
+
+async function aibFetchDataUrl(fileId) {
+  for (let i = 0; i < 3 && !AIB.stop; i++) {
+    const r = await AttendanceAPI.post('getPhoto', { token: adminToken, fileId }).catch(() => null);
+    if (r && r.success && r.dataUrl) return r.dataUrl;
+    await aibSleep(700 * (i + 1));
+  }
+  return '';
+}
+
+// key: khóa cache; getSrc: hàm trả URL/dataURL ảnh. Lỗi tải ('err') không được cache để lần sau thử lại.
+async function aibEmbedCached(key, getSrc) {
+  const hit = await aibCacheGet(key);
+  if (hit && (hit.e || hit.x === 'noface' || hit.x === 'multi')) return hit;
+  const src = await getSrc();
+  if (!src) return { x: 'err' };
+  let r;
+  try { r = await aibSerial(() => aibEmbedSrc(src)); } finally { if (aibTmpUrls.has(src)) { URL.revokeObjectURL(src); aibTmpUrls.delete(src); } }
+  if (r.e || r.x === 'noface' || r.x === 'multi') await aibCachePut(key, r);
+  return r;
+}
+
+// Nguồn ảnh hồ sơ của một mã: máy tính > Sheet/Drive trả về từ máy chủ.
+function aibResolveRef(code, ctx) {
+  if (auditLocalAmbiguous.has(code)) return { ambiguous: true };
+  const f = auditLocalFiles.get(code);
+  if (f) return { key: `local:${code}:${f.size}:${f.lastModified}`, source: 'Máy tính', id: '', getSrc: async () => aibTrack(URL.createObjectURL(f)) };
+  if (ctx.ambiguous.has(code)) return { ambiguous: true };
+  const s = ctx.server.get(code);
+  if (s) return { key: 'drive:' + s.fileId, source: s.source || 'Google Drive', id: s.fileId, getSrc: () => aibFetchDataUrl(s.fileId) };
+  return null;
+}
+function aibTrack(u) { aibTmpUrls.add(u); return u; }
+function aibRevokeTmp() { aibTmpUrls.forEach(u => URL.revokeObjectURL(u)); aibTmpUrls.clear(); }
+
+function aibSetStatus(t) { $('aib-status').textContent = t; }
+function aibProgress() {
+  const pct = AIB.tasksTotal ? Math.round(AIB.tasksDone * 100 / AIB.tasksTotal) : 0;
+  $('aib-bar').style.width = pct + '%';
+}
+let aibRenderTimer = null;
+function aibRenderSoon() { if (!aibRenderTimer) aibRenderTimer = setTimeout(() => { aibRenderTimer = null; aibRender(); }, 400); }
+
+function aibRender() {
+  const counts = {}; AIB.results.forEach(r => { counts[r.cls] = (counts[r.cls] || 0) + 1; });
+  $('aib-chips').innerHTML = `<span class="rounded-full bg-slate-100 px-2 py-1">Tổng: <b>${AIB.results.length}</b></span>` + Object.keys(AIB_LABEL).filter(k => counts[k]).map(k => `<span class="rounded-full px-2 py-1 ${AIB_COLOR[k]}">${AIB_LABEL[k]}: <b>${counts[k]}</b></span>`).join('');
+  const onlyReview = $('aib-filter').value === 'review';
+  const list = AIB.results.filter(r => !onlyReview || AIB_REVIEW.has(r.cls)).sort((a, b) => (a.cls === 'nghi' ? -1 : 0) - (b.cls === 'nghi' ? -1 : 0) || (a.score === '' ? 101 : a.score) - (b.score === '' ? 101 : b.score));
+  const MAX = 300, shown = list.slice(0, MAX);
+  $('aib-count').textContent = `${shown.length}/${list.length} dòng${list.length > MAX ? ' (chỉ hiển thị 300 dòng đầu — dùng Xuất CSV để xem đủ)' : ''}`;
+  $('aib-body').innerHTML = shown.map((r, i) => `<tr class="border-t" data-i="${AIB.results.indexOf(r)}"><td class="p-2">${esc(r.date)}</td><td class="p-2 font-medium">${esc(r.code)}</td><td class="p-2">${esc(r.name)}</td><td class="p-2">${r.event === 'in' ? 'Vào' : 'Ra'} ${esc(r.time || '')}</td><td class="p-2">${r.score === '' ? '—' : r.score + '%'}</td><td class="p-2"><span class="rounded-full px-2 py-0.5 ${AIB_COLOR[r.cls]}">${AIB_LABEL[r.cls]}</span>${r.note ? `<div class="text-slate-500">${esc(r.note)}</div>` : ''}</td><td class="p-2">${r.bestCode && r.bestCode !== r.code ? esc(r.bestCode + ' ' + (r.bestName || '')) + ' · ' + r.bestPct + '%' : '—'}</td><td class="p-2"><button type="button" class="text-indigo-700 underline" data-view>Xem ảnh</button></td></tr>`).join('');
+  $('aib-body').querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => aibToggleDetail(b.closest('tr'))));
+}
+
+async function aibToggleDetail(tr) {
+  const next = tr.nextElementSibling;
+  if (next && next.dataset.detail) { next.remove(); return; }
+  const r = AIB.results[Number(tr.dataset.i)]; if (!r) return;
+  const det = document.createElement('tr'); det.dataset.detail = '1';
+  const box = t => `<div><div class="mb-1 text-xs font-semibold">${t}</div><div class="flex h-40 w-40 items-center justify-center overflow-hidden rounded-lg bg-slate-100"><span class="text-xs text-slate-400">Đang tải...</span></div></div>`;
+  det.innerHTML = `<td colspan="8" class="bg-slate-50 p-3"><div class="flex flex-wrap gap-3">${box('Ảnh điểm danh')}${box('Ảnh hồ sơ ' + esc(r.code))}${r.bestCode && r.bestCode !== r.code ? box('Giống nhất: ' + esc(r.bestCode)) : ''}</div></td>`;
+  tr.after(det);
+  const boxes = det.querySelectorAll('.h-40');
+  const urlOf = async ref => !ref || ref.ambiguous ? '' : (ref.source === 'Máy tính' ? auditLocalUrl(ref.code) : await loadAuditImage(ref.id));
+  const ctx = AIB.refCtx;
+  const own = ctx ? aibResolveRef(r.code, ctx) : null;
+  if (own && !own.ambiguous) own.code = r.code;
+  const best = (ctx && r.bestCode && r.bestCode !== r.code) ? aibResolveRef(r.bestCode, ctx) : null;
+  if (best && !best.ambiguous) best.code = r.bestCode;
+  setAuditImg(boxes[0], r.selfieId ? await loadAuditImage(r.selfieId) : '', 'Không tải được ảnh');
+  if (boxes[1]) setAuditImg(boxes[1], await urlOf(own), 'Không có ảnh hồ sơ');
+  if (boxes[2]) setAuditImg(boxes[2], await urlOf(best), 'Không có ảnh');
+}
+function auditLocalUrl(code) {
+  const f = auditLocalFiles.get(code); if (!f) return '';
+  if (!auditObjectUrls.has(code)) auditObjectUrls.set(code, URL.createObjectURL(f));
+  return auditObjectUrls.get(code);
+}
+
+function aibSaveRefSheet() {
+  $('aib-status').textContent = 'Đang kiểm tra Google Sheet ảnh hồ sơ...';
+  AttendanceAPI.post('setReviewPhotoSheet', { token: adminToken, sheetUrl: $('aib-ref-sheet').value.trim() })
+    .then(r => { aibSetStatus((r && r.message) || 'Không kết nối được.'); })
+    .catch(e => aibSetStatus('Lỗi: ' + e.message));
+}
+
+function aibStop() { AIB.stop = true; aibSetStatus('Đang dừng... (các ảnh đang xử lý sẽ hoàn tất)'); }
+
+async function aibStart() {
+  if (AIB.running) return;
+  const from = $('aib-from').value, to = $('aib-to').value;
+  if (!from || !to || from > to) { aibSetStatus('Hãy chọn khoảng ngày hợp lệ (tối đa 31 ngày).'); return; }
+  const hi = Number($('aib-hi').value) / 100, lo = Number($('aib-lo').value) / 100, margin = Number($('aib-margin').value) / 100, cross = $('aib-cross').checked, conc = Number($('aib-conc').value) || 4;
+  if (!(lo > 0 && hi > lo && hi <= 1) || !(margin > 0)) { aibSetStatus('Ngưỡng không hợp lệ: cần 0 < "cần xem" < "khớp cao" ≤ 100.'); return; }
+  Object.assign(AIB, { running: true, stop: false, results: [], tasksDone: 0, tasksTotal: 0 });
+  ['aib-save', 'aib-csv'].forEach(id => $(id).disabled = true); $('aib-start').disabled = true; $('aib-stop').disabled = false; aibRender(); aibProgress();
+  try {
+    aibSetStatus('Đang tải danh sách điểm danh và nguồn ảnh hồ sơ...');
+    const r = await AttendanceAPI.post('getAuditBatch', { token: adminToken, from, to, withRefs: cross });
+    if (!r || !r.success) throw new Error((r && r.message) || 'Không tải được dữ liệu.');
+    aibSetStatus('Đang tải mô hình AI (lần đầu có thể mất vài chục giây)...');
+    AIB.human = await loadAuditHuman();
+    const ctx = { server: new Map(), ambiguous: new Set(r.rows.filter(x => x.referenceAmbiguous).map(x => x.code)) };
+    (r.refs || []).forEach(x => ctx.server.set(x.code, x));
+    r.rows.forEach(x => { if (x.referencePhotoId && !ctx.server.has(x.code)) ctx.server.set(x.code, { code: x.code, name: x.name, fileId: x.referencePhotoId, source: x.referenceSource || 'Google Drive' }); });
+    AIB.refCtx = ctx;
+    const names = new Map(); r.rows.forEach(x => names.set(x.code, x.name)); (r.refs || []).forEach(x => { if (!names.get(x.code)) names.set(x.code, x.name); });
+
+    const embOf = async code => { const ref = aibResolveRef(code, ctx); if (!ref || ref.ambiguous) return null; return { ref, emb: await aibEmbedCached(ref.key, ref.getSrc) }; };
+
+    // Thư viện đối chiếu chéo
+    let gallery = [];
+    if (cross) {
+      const codes = Array.from(new Set([...ctx.server.keys(), ...auditLocalFiles.keys()])).filter(c => !auditLocalAmbiguous.has(c) && !ctx.ambiguous.has(c));
+      let gi = 0, done = 0;
+      await Promise.all(Array.from({ length: conc }, async () => {
+        while (!AIB.stop) {
+          const c = codes[gi++]; if (c === undefined) break;
+          const x = await embOf(c);
+          if (x && x.emb.e) gallery.push({ code: c, name: names.get(c) || '', emb: x.emb.e });
+          done++; if (done % 5 === 0 || done === codes.length) aibSetStatus(`Chuẩn bị thư viện ảnh hồ sơ: ${done}/${codes.length}`);
+        }
+      }));
+    }
+
+    const tasks = [];
+    r.rows.forEach(row => [{ key: 'in', id: row.photoInId, time: row.timeIn }, { key: 'out', id: row.photoOutId, time: row.timeOut }].forEach(ev => { if (ev.id || (ev.time && ev.time !== '--:--')) tasks.push({ row, ev }); }));
+    AIB.tasksTotal = tasks.length; AIB.tasksDone = 0; aibProgress();
+    if (!tasks.length) { aibSetStatus('Không có lượt điểm danh nào trong khoảng ngày đã chọn.'); return; }
+
+    const human = AIB.human; let ti = 0;
+    const worker = async () => {
+      while (!AIB.stop) {
+        const t = tasks[ti++]; if (!t) break;
+        const row = t.row, code = row.code;
+        const res = { date: row.date, code, name: row.name || '', event: t.ev.key, time: t.ev.time || '', selfieId: t.ev.id || '', refId: '', source: '', score: '', bestCode: '', bestName: '', bestPct: '', cls: '', note: '' };
+        try {
+          if (!t.ev.id) res.cls = 'nosel';
+          else {
+            const ref = aibResolveRef(code, ctx);
+            if (!ref || ref.ambiguous) { res.cls = 'noref'; res.note = ref && ref.ambiguous ? 'Trùng mã ảnh hồ sơ' : ''; }
+            else {
+              res.refId = ref.id; res.source = ref.source;
+              const s = await aibEmbedCached('selfie:' + t.ev.id, () => aibFetchDataUrl(t.ev.id));
+              if (!s.e) res.cls = s.x === 'multi' ? 'multi' : (s.x === 'err' ? 'err' : 'noface');
+              else {
+                const b = await aibEmbedCached(ref.key, ref.getSrc);
+                if (!b.e) res.cls = b.x === 'err' ? 'err' : 'badref';
+                else {
+                  const own = human.match.similarity(s.e, b.e);
+                  res.score = Math.round(own * 100);
+                  let bestCode = '', bestDist = Infinity, best = 0;
+                  if (cross) {
+                    for (const g of gallery) { if (g.code === code) continue; const d = human.match.distance(s.e, g.emb); if (d < bestDist) { bestDist = d; bestCode = g.code; } }
+                    if (bestCode) { const g = gallery.find(x => x.code === bestCode); best = human.match.similarity(s.e, g.emb); res.bestCode = bestCode; res.bestName = g.name; res.bestPct = Math.round(best * 100); }
+                  }
+                  res.cls = aibClassify({ own, best, bestCode, code, hi, lo, margin, cross });
+                }
+              }
+            }
+          }
+        } catch (e) { res.cls = 'err'; res.note = String(e && e.message || e).slice(0, 120); }
+        AIB.results.push(res); AIB.tasksDone++;
+        if (AIB.tasksDone % 3 === 0) { aibProgress(); aibSetStatus(`Đang xử lý ${AIB.tasksDone}/${AIB.tasksTotal} lượt...`); aibRenderSoon(); }
+      }
+    };
+    await Promise.all(Array.from({ length: conc }, worker));
+    aibProgress(); aibRender();
+    aibSetStatus(AIB.stop ? `Đã dừng: ${AIB.tasksDone}/${AIB.tasksTotal} lượt.` : `Hoàn tất ${AIB.tasksDone} lượt. Xem danh sách "cần xem", rồi Lưu kết quả hoặc Xuất CSV.`);
+  } catch (e) {
+    aibSetStatus('Lỗi: ' + (e && e.message ? e.message : e));
+  } finally {
+    AIB.running = false; $('aib-start').disabled = false; $('aib-stop').disabled = true; aibRevokeTmp();
+    const has = AIB.results.length > 0; $('aib-save').disabled = !has; $('aib-csv').disabled = !has; aibRender();
+  }
+}
+
+async function aibSave() {
+  const onlyReview = $('aib-save-review').checked;
+  const items = AIB.results.filter(r => !onlyReview || AIB_REVIEW.has(r.cls)).map(r => ({
+    date: r.date, code: r.code, event: r.event, score: r.score, aiResult: AIB_LABEL[r.cls], source: r.source || 'Không có ảnh', selfieId: r.selfieId, referenceId: r.refId,
+    note: (r.bestCode && r.bestCode !== r.code ? `giống ${r.bestCode} ${r.bestName || ''} ${r.bestPct}%` : '') + (r.note ? ' ' + r.note : '')
+  }));
+  if (!items.length) { aibSetStatus('Không có dòng nào để lưu.'); return; }
+  $('aib-save').disabled = true; let saved = 0;
+  try {
+    for (let i = 0; i < items.length; i += 100) {
+      const r = await AttendanceAPI.post('saveImageAuditBatch', { token: adminToken, items: items.slice(i, i + 100) });
+      if (!r || !r.success) throw new Error((r && r.message) || 'Lưu thất bại.');
+      saved += r.saved || 0; aibSetStatus(`Đang lưu... ${Math.min(i + 100, items.length)}/${items.length}`);
+    }
+    aibSetStatus(`Đã lưu ${saved} kết quả AI vào sheet HauKiemAnh (cột "Nguồn đánh giá" = AI).`);
+  } catch (e) { aibSetStatus('Lỗi lưu: ' + e.message + (saved ? ` (đã lưu ${saved} dòng trước đó)` : '')); }
+  finally { $('aib-save').disabled = false; }
+}
+
+function aibCsv() {
+  const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+  const head = ['Ngày', 'Mã NV', 'Họ tên', 'Lượt', 'Giờ', 'Tương đồng (%)', 'Kết quả AI', 'Giống nhất (mã)', 'Giống nhất (tên)', 'Giống nhất (%)', 'Nguồn ảnh hồ sơ', 'Ghi chú'];
+  const lines = [head.map(q).join(',')].concat(AIB.results.map(r => [r.date, r.code, r.name, r.event === 'in' ? 'Vào' : 'Ra', r.time, r.score, AIB_LABEL[r.cls], r.bestCode, r.bestName, r.bestPct, r.source, r.note].map(q).join(',')));
+  const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `hau-kiem-ai_${$('aib-from').value}_${$('aib-to').value}.csv`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+$('aib-from').value = $('aib-to').value = fmtDate(new Date());
 </script>
 </body>
 </html>
