@@ -187,15 +187,16 @@
                 <label class="text-sm min-w-[16rem] flex-1">Sheet ảnh hồ sơ riêng (tùy chọn: cột "Mã NV" + "Link ảnh")<input id="aib-ref-sheet" type="text" placeholder="Dán link Google Sheet; để trống để gỡ" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"></label>
                 <button type="button" onclick="aibSaveRefSheet()" class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm">Kết nối Sheet</button>
               </div>
-              <div class="grid gap-3 sm:grid-cols-3 lg:grid-cols-6 text-sm">
+              <div class="grid gap-3 sm:grid-cols-3 lg:grid-cols-7 text-sm">
                 <label>Từ ngày<input id="aib-from" type="date" class="mt-1 block w-full rounded-lg border border-slate-300 px-2 py-2"></label>
                 <label>Đến ngày<input id="aib-to" type="date" class="mt-1 block w-full rounded-lg border border-slate-300 px-2 py-2"></label>
                 <label>Ngưỡng khớp cao (%)<input id="aib-hi" type="number" min="1" max="100" value="70" class="mt-1 block w-full rounded-lg border border-slate-300 px-2 py-2"></label>
                 <label>Ngưỡng cần xem (%)<input id="aib-lo" type="number" min="1" max="99" value="50" class="mt-1 block w-full rounded-lg border border-slate-300 px-2 py-2"></label>
                 <label>Chênh lệch nghi chấm hộ (%)<input id="aib-margin" type="number" min="1" max="50" value="10" class="mt-1 block w-full rounded-lg border border-slate-300 px-2 py-2"></label>
+                <label title="Chỉ dùng khi bật kiểm tra chéo: nếu ảnh điểm danh giống chính chủ nhất toàn công ty và đạt điểm này thì chấp nhận (ảnh hồ sơ cũ)">Điểm tối thiểu theo xếp hạng (%)<input id="aib-floor" type="number" min="1" max="99" value="30" class="mt-1 block w-full rounded-lg border border-slate-300 px-2 py-2"></label>
                 <label>Tải song song<select id="aib-conc" class="mt-1 block w-full rounded-lg border border-slate-300 px-2 py-2"><option value="2">2 (chậm, an toàn)</option><option value="4" selected>4 (khuyên dùng)</option><option value="6">6 (nhanh)</option></select></label>
               </div>
-              <label class="flex items-start gap-2 text-sm"><input id="aib-cross" type="checkbox" class="mt-1 h-4 w-4"><span><b>Kiểm tra chéo toàn bộ nhân viên</b> — so mỗi ảnh điểm danh với ảnh hồ sơ của mọi nhân viên để phát hiện nghi vấn chấm hộ (ảnh giống người khác hơn giống chính chủ). Lần chạy đầu phải tải toàn bộ ảnh hồ sơ nên lâu hơn; những lần sau dùng bộ nhớ đệm trên máy.</span></label>
+              <label class="flex items-start gap-2 text-sm"><input id="aib-cross" type="checkbox" class="mt-1 h-4 w-4"><span><b>Kiểm tra chéo toàn bộ nhân viên</b> — so mỗi ảnh điểm danh với ảnh hồ sơ của mọi nhân viên để phát hiện nghi vấn chấm hộ (ảnh giống người khác hơn giống chính chủ). Lần chạy đầu phải tải toàn bộ ảnh hồ sơ nên lâu hơn; những lần sau dùng bộ nhớ đệm trên máy. <b>Nên bật khi ảnh hồ sơ cũ hoặc chưa cắt thẻ</b>: AI chấp nhận theo xếp hạng (đúng người giống nhất toàn công ty) dù điểm tuyệt đối thấp.</span></label>
               <div class="flex flex-wrap items-center gap-2">
                 <button id="aib-start" type="button" onclick="aibStart()" class="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white">Chạy AI tự động</button>
                 <button id="aib-stop" type="button" onclick="aibStop()" disabled class="rounded-lg border border-rose-300 bg-white px-4 py-2 text-sm text-rose-700 disabled:opacity-40">Dừng</button>
@@ -1149,19 +1150,23 @@ function saveAuditDecision(row, ev, ref, card) {
 // AI hậu kiểm tự động (nhiều ngày): so khớp toàn bộ ảnh điểm danh với ảnh hồ sơ ngay trên trình duyệt.
 // Embedding được lưu đệm trong IndexedDB (ảnh selfie/hồ sơ trên Drive không đổi nên dùng lại được ở lần chạy sau).
 // =====================================================================
-const AIB_LABEL = { khop: 'Khớp cao', xem: 'Cần xem', thap: 'Không khớp (thấp)', nghi: 'Nghi chấm hộ', noface: 'Không thấy mặt', multi: 'Nhiều khuôn mặt', noref: 'Thiếu ảnh hồ sơ', nosel: 'Thiếu ảnh điểm danh', badref: 'Ảnh hồ sơ không dùng được', err: 'Lỗi xử lý' };
+const AIB_LABEL = { khop: 'Khớp cao', xep1: 'Khớp theo xếp hạng', xem: 'Cần xem', thap: 'Không khớp (thấp)', nghi: 'Nghi chấm hộ', noface: 'Không thấy mặt', multi: 'Nhiều khuôn mặt', noref: 'Thiếu ảnh hồ sơ', nosel: 'Thiếu ảnh điểm danh', badref: 'Ảnh hồ sơ không dùng được', err: 'Lỗi xử lý' };
 const AIB_REVIEW = new Set(['xem', 'thap', 'nghi', 'noface', 'multi', 'badref', 'err', 'noref', 'nosel']);
-const AIB_COLOR = { khop: 'bg-emerald-100 text-emerald-800', xem: 'bg-amber-100 text-amber-800', thap: 'bg-rose-100 text-rose-800', nghi: 'bg-rose-600 text-white', noface: 'bg-orange-100 text-orange-800', multi: 'bg-orange-100 text-orange-800', noref: 'bg-slate-200 text-slate-700', nosel: 'bg-slate-200 text-slate-700', badref: 'bg-orange-100 text-orange-800', err: 'bg-slate-300 text-slate-800' };
+const AIB_COLOR = { khop: 'bg-emerald-100 text-emerald-800', xep1: 'bg-teal-100 text-teal-800', xem: 'bg-amber-100 text-amber-800', thap: 'bg-rose-100 text-rose-800', nghi: 'bg-rose-600 text-white', noface: 'bg-orange-100 text-orange-800', multi: 'bg-orange-100 text-orange-800', noref: 'bg-slate-200 text-slate-700', nosel: 'bg-slate-200 text-slate-700', badref: 'bg-orange-100 text-orange-800', err: 'bg-slate-300 text-slate-800' };
 const AIB = { running: false, stop: false, results: [], human: null, refCtx: null, tasksDone: 0, tasksTotal: 0 };
 const aibTmpUrls = new Set();
-const AIB_CACHE_VER = 'human3.3.6-v1';
+const AIB_CACHE_VER = 'human3.3.6-v2';
+const AIB_MEM = new Map(); // dự phòng khi trình duyệt chặn IndexedDB
 const aibSleep = ms => new Promise(r => setTimeout(r, ms));
 
 // Phân loại thuần (không phụ thuộc giao diện) — own/best là độ tương đồng 0..1.
 function aibClassify(o) {
   if (o.cross && o.bestCode && o.bestCode !== o.code && o.best >= o.lo && (o.best - o.own) >= o.margin) return 'nghi';
   if (o.own >= o.hi) return 'khop';
+  // Ảnh hồ sơ cũ/khác góc: điểm tuyệt đối thấp nhưng đúng là người giống nhất trong toàn công ty -> chấp nhận theo xếp hạng.
+  if (o.cross && o.rank === 1 && o.own >= (o.floor || 0.3)) return 'xep1';
   if (o.own >= o.lo) return 'xem';
+  if (o.cross && o.rank >= 1 && o.rank <= 3 && o.own >= (o.floor || 0.3)) return 'xem';
   return 'thap';
 }
 
@@ -1173,11 +1178,11 @@ function aibDb() {
   return aibDbPromise;
 }
 async function aibCacheGet(k) {
-  const db = await aibDb(); if (!db) return undefined;
+  const db = await aibDb(); if (!db) return AIB_MEM.get(k);
   return new Promise(res => { try { const rq = db.transaction('emb').objectStore('emb').get(AIB_CACHE_VER + '|' + k); rq.onsuccess = () => res(rq.result); rq.onerror = () => res(undefined); } catch (e) { res(undefined); } });
 }
 async function aibCachePut(k, v) {
-  const db = await aibDb(); if (!db) return;
+  const db = await aibDb(); if (!db) { AIB_MEM.set(k, v); return; }
   return new Promise(res => { try { const tx = db.transaction('emb', 'readwrite'); tx.objectStore('emb').put(v, AIB_CACHE_VER + '|' + k); tx.oncomplete = () => res(); tx.onerror = () => res(); tx.onabort = () => res(); } catch (e) { res(); } });
 }
 
@@ -1197,6 +1202,55 @@ async function aibEmbedSrc(src) {
   } catch (e) { return { x: 'err' }; }
 }
 
+// Cắt một vùng của canvas và phóng/thu về cạnh dài tối đa outMax (phóng tối đa 3 lần).
+function aibCropCanvas(src, x, y, w, h, outMax) {
+  const scale = Math.min(outMax / Math.max(w, h), 3);
+  const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * scale)); c.height = Math.max(1, Math.round(h * scale));
+  c.getContext('2d').drawImage(src, x, y, w, h, 0, 0, c.width, c.height);
+  return c;
+}
+const aibArea = f => (f.box ? f.box[2] * f.box[3] : 0);
+// Ảnh hồ sơ: ảnh cũ, ảnh bán thân/toàn thân chưa cắt thẻ. Phân tích ở độ phân giải cao, tìm mặt lớn nhất,
+// nếu mặt nhỏ so với khung thì cắt sát mặt rồi phân tích lại để có đặc trưng chính xác hơn.
+async function aibEmbedRefSrc(src) {
+  const made = [];
+  try {
+    let canvas = await auditToCanvas(src, 1600); made.push(canvas);
+    const det = async c => { const res = await AIB.human.detect(c); return (res && res.face) || []; };
+    let faces = await det(canvas);
+    if (!faces.length && canvas.height / canvas.width > 1.4) { // ảnh dọc/toàn thân: thử vùng đầu ở phần trên
+      const top = aibCropCanvas(canvas, 0, 0, canvas.width, Math.round(canvas.height * 0.45), 1200); made.push(top);
+      faces = await det(top); if (faces.length) canvas = top;
+    }
+    if (!faces.length) return { x: 'noface' };
+    const sorted = faces.slice().sort((a, b) => aibArea(b) - aibArea(a));
+    if (sorted.length > 1 && aibArea(sorted[1]) >= 0.5 * aibArea(sorted[0])) return { x: 'multi' };
+    let emb = sorted[0].embedding;
+    if (sorted[0].box && sorted[0].box[3] / canvas.height < 0.35) {
+      const [bx, by, bw, bh] = sorted[0].box, side = Math.max(bw, bh) * 2.2, cx = bx + bw / 2, cy = by + bh / 2;
+      const x0 = Math.max(0, Math.round(cx - side / 2)), y0 = Math.max(0, Math.round(cy - side / 2));
+      const w0 = Math.max(1, Math.min(canvas.width - x0, Math.round(side))), h0 = Math.max(1, Math.min(canvas.height - y0, Math.round(side)));
+      const crop = aibCropCanvas(canvas, x0, y0, w0, h0, 512); made.push(crop);
+      const f2 = (await det(crop)).sort((a, b) => aibArea(b) - aibArea(a));
+      if (f2.length && f2[0].embedding && f2[0].embedding.length) emb = f2[0].embedding;
+    }
+    return emb && emb.length ? { e: Float32Array.from(emb) } : { x: 'noface' };
+  } catch (e) { return { x: 'err' }; }
+  finally { made.forEach(c => { try { c.width = c.height = 0; } catch (e) {} }); }
+}
+
+// "Ảnh chuẩn bổ sung": ảnh điểm danh đã được người quản trị xác nhận đúng chủ, dùng bù cho ảnh hồ sơ quá cũ. Lưu trên trình duyệt này.
+async function aibAnchors(code) { const v = await aibCacheGet('anchor:' + code); return (v && v.list) || []; }
+async function aibAddAnchor(i) {
+  const r = AIB.results[i]; if (!r || !r.selfieId) return 'Không có ảnh để dùng.';
+  const s = await aibCacheGet('selfie:' + r.selfieId);
+  if (!s || !s.e) return 'Ảnh này chưa có đặc trưng khuôn mặt hợp lệ.';
+  const list = (await aibAnchors(r.code)).concat([s.e]).slice(-3);
+  await aibCachePut('anchor:' + r.code, { list });
+  return `Đã thêm ảnh chuẩn bổ sung cho ${r.code} (${list.length}/3). Chạy lại AI để áp dụng.`;
+}
+async function aibClearAnchors(code) { await aibCachePut('anchor:' + code, { list: [] }); return 'Đã xóa ảnh chuẩn bổ sung của ' + code + '.'; }
+
 async function aibFetchDataUrl(fileId) {
   for (let i = 0; i < 3 && !AIB.stop; i++) {
     const r = await AttendanceAPI.post('getPhoto', { token: adminToken, fileId }).catch(() => null);
@@ -1207,13 +1261,13 @@ async function aibFetchDataUrl(fileId) {
 }
 
 // key: khóa cache; getSrc: hàm trả URL/dataURL ảnh. Lỗi tải ('err') không được cache để lần sau thử lại.
-async function aibEmbedCached(key, getSrc) {
+async function aibEmbedCached(key, getSrc, isRef) {
   const hit = await aibCacheGet(key);
   if (hit && (hit.e || hit.x === 'noface' || hit.x === 'multi')) return hit;
   const src = await getSrc();
   if (!src) return { x: 'err' };
   let r;
-  try { r = await aibSerial(() => aibEmbedSrc(src)); } finally { if (aibTmpUrls.has(src)) { URL.revokeObjectURL(src); aibTmpUrls.delete(src); } }
+  try { r = await aibSerial(() => isRef ? aibEmbedRefSrc(src) : aibEmbedSrc(src)); } finally { if (aibTmpUrls.has(src)) { URL.revokeObjectURL(src); aibTmpUrls.delete(src); } }
   if (r.e || r.x === 'noface' || r.x === 'multi') await aibCachePut(key, r);
   return r;
 }
@@ -1246,7 +1300,7 @@ function aibRender() {
   const list = AIB.results.filter(r => !onlyReview || AIB_REVIEW.has(r.cls)).sort((a, b) => (a.cls === 'nghi' ? -1 : 0) - (b.cls === 'nghi' ? -1 : 0) || (a.score === '' ? 101 : a.score) - (b.score === '' ? 101 : b.score));
   const MAX = 300, shown = list.slice(0, MAX);
   $('aib-count').textContent = `${shown.length}/${list.length} dòng${list.length > MAX ? ' (chỉ hiển thị 300 dòng đầu — dùng Xuất CSV để xem đủ)' : ''}`;
-  $('aib-body').innerHTML = shown.map((r, i) => `<tr class="border-t" data-i="${AIB.results.indexOf(r)}"><td class="p-2">${esc(r.date)}</td><td class="p-2 font-medium">${esc(r.code)}</td><td class="p-2">${esc(r.name)}</td><td class="p-2">${r.event === 'in' ? 'Vào' : 'Ra'} ${esc(r.time || '')}</td><td class="p-2">${r.score === '' ? '—' : r.score + '%'}</td><td class="p-2"><span class="rounded-full px-2 py-0.5 ${AIB_COLOR[r.cls]}">${AIB_LABEL[r.cls]}</span>${r.note ? `<div class="text-slate-500">${esc(r.note)}</div>` : ''}</td><td class="p-2">${r.bestCode && r.bestCode !== r.code ? esc(r.bestCode + ' ' + (r.bestName || '')) + ' · ' + r.bestPct + '%' : '—'}</td><td class="p-2"><button type="button" class="text-indigo-700 underline" data-view>Xem ảnh</button></td></tr>`).join('');
+  $('aib-body').innerHTML = shown.map((r, i) => `<tr class="border-t" data-i="${AIB.results.indexOf(r)}"><td class="p-2">${esc(r.date)}</td><td class="p-2 font-medium">${esc(r.code)}</td><td class="p-2">${esc(r.name)}</td><td class="p-2">${r.event === 'in' ? 'Vào' : 'Ra'} ${esc(r.time || '')}</td><td class="p-2">${r.score === '' ? '—' : r.score + '%'}${r.rank ? `<div class="text-slate-500">hạng ${r.rank}/${r.gallerySize}</div>` : ''}</td><td class="p-2"><span class="rounded-full px-2 py-0.5 ${AIB_COLOR[r.cls]}">${AIB_LABEL[r.cls]}</span>${r.note ? `<div class="text-slate-500">${esc(r.note)}</div>` : ''}</td><td class="p-2">${r.bestCode && r.bestCode !== r.code ? esc(r.bestCode + ' ' + (r.bestName || '')) + ' · ' + r.bestPct + '%' : '—'}</td><td class="p-2"><button type="button" class="text-indigo-700 underline" data-view>Xem ảnh</button></td></tr>`).join('');
   $('aib-body').querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => aibToggleDetail(b.closest('tr'))));
 }
 
@@ -1256,8 +1310,11 @@ async function aibToggleDetail(tr) {
   const r = AIB.results[Number(tr.dataset.i)]; if (!r) return;
   const det = document.createElement('tr'); det.dataset.detail = '1';
   const box = t => `<div><div class="mb-1 text-xs font-semibold">${t}</div><div class="flex h-40 w-40 items-center justify-center overflow-hidden rounded-lg bg-slate-100"><span class="text-xs text-slate-400">Đang tải...</span></div></div>`;
-  det.innerHTML = `<td colspan="8" class="bg-slate-50 p-3"><div class="flex flex-wrap gap-3">${box('Ảnh điểm danh')}${box('Ảnh hồ sơ ' + esc(r.code))}${r.bestCode && r.bestCode !== r.code ? box('Giống nhất: ' + esc(r.bestCode)) : ''}</div></td>`;
+  det.innerHTML = `<td colspan="8" class="bg-slate-50 p-3"><div class="flex flex-wrap gap-3">${box('Ảnh điểm danh')}${box('Ảnh hồ sơ ' + esc(r.code))}${r.bestCode && r.bestCode !== r.code ? box('Giống nhất: ' + esc(r.bestCode)) : ''}</div>${r.selfieId && r.cls !== 'nosel' ? '<div class="mt-2 flex flex-wrap items-center gap-2 text-xs"><button type="button" data-anchor class="rounded border border-teal-300 bg-white px-2 py-1 text-teal-800">Dùng ảnh điểm danh này làm ảnh chuẩn bổ sung</button><button type="button" data-anchor-clear class="rounded border border-slate-300 bg-white px-2 py-1">Xóa ảnh chuẩn bổ sung của mã này</button><span data-anchor-msg class="text-slate-600">Chỉ dùng sau khi bạn đã xem ảnh và chắc chắn đúng chủ.</span></div>' : ''}</td>`;
   tr.after(det);
+  const am = det.querySelector('[data-anchor-msg]'), ai = Number(tr.dataset.i);
+  const ab = det.querySelector('[data-anchor]'); if (ab) ab.addEventListener('click', async () => { am.textContent = await aibAddAnchor(ai); });
+  const ac = det.querySelector('[data-anchor-clear]'); if (ac) ac.addEventListener('click', async () => { am.textContent = await aibClearAnchors(r.code); });
   const boxes = det.querySelectorAll('.h-40');
   const urlOf = async ref => !ref || ref.ambiguous ? '' : (ref.source === 'Máy tính' ? auditLocalUrl(ref.code) : await loadAuditImage(ref.id));
   const ctx = AIB.refCtx;
@@ -1288,8 +1345,8 @@ async function aibStart() {
   if (AIB.running) return;
   const from = $('aib-from').value, to = $('aib-to').value;
   if (!from || !to || from > to) { aibSetStatus('Hãy chọn khoảng ngày hợp lệ (tối đa 31 ngày).'); return; }
-  const hi = Number($('aib-hi').value) / 100, lo = Number($('aib-lo').value) / 100, margin = Number($('aib-margin').value) / 100, cross = $('aib-cross').checked, conc = Number($('aib-conc').value) || 4;
-  if (!(lo > 0 && hi > lo && hi <= 1) || !(margin > 0)) { aibSetStatus('Ngưỡng không hợp lệ: cần 0 < "cần xem" < "khớp cao" ≤ 100.'); return; }
+  const hi = Number($('aib-hi').value) / 100, lo = Number($('aib-lo').value) / 100, margin = Number($('aib-margin').value) / 100, floor = Number($('aib-floor').value) / 100, cross = $('aib-cross').checked, conc = Number($('aib-conc').value) || 4;
+  if (!(lo > 0 && hi > lo && hi <= 1) || !(margin > 0) || !(floor > 0 && floor <= lo)) { aibSetStatus('Ngưỡng không hợp lệ: cần 0 < "điểm tối thiểu theo xếp hạng" ≤ "cần xem" < "khớp cao" ≤ 100.'); return; }
   Object.assign(AIB, { running: true, stop: false, results: [], tasksDone: 0, tasksTotal: 0 });
   ['aib-save', 'aib-csv'].forEach(id => $(id).disabled = true); $('aib-start').disabled = true; $('aib-stop').disabled = false; aibRender(); aibProgress();
   try {
@@ -1304,7 +1361,7 @@ async function aibStart() {
     AIB.refCtx = ctx;
     const names = new Map(); r.rows.forEach(x => names.set(x.code, x.name)); (r.refs || []).forEach(x => { if (!names.get(x.code)) names.set(x.code, x.name); });
 
-    const embOf = async code => { const ref = aibResolveRef(code, ctx); if (!ref || ref.ambiguous) return null; return { ref, emb: await aibEmbedCached(ref.key, ref.getSrc) }; };
+    const embOf = async code => { const ref = aibResolveRef(code, ctx); if (!ref || ref.ambiguous) return null; return { ref, emb: await aibEmbedCached(ref.key, ref.getSrc, true) }; };
 
     // Thư viện đối chiếu chéo
     let gallery = [];
@@ -1321,6 +1378,10 @@ async function aibStart() {
       }));
     }
 
+    if (cross) { // thêm ảnh chuẩn bổ sung (nếu có) vào thư viện đối chiếu
+      for (const c of Array.from(new Set(gallery.map(g => g.code)))) { for (const e of await aibAnchors(c)) gallery.push({ code: c, name: names.get(c) || '', emb: e }); }
+    }
+    const gallerySize = new Set(gallery.map(g => g.code)).size;
     const tasks = [];
     r.rows.forEach(row => [{ key: 'in', id: row.photoInId, time: row.timeIn }, { key: 'out', id: row.photoOutId, time: row.timeOut }].forEach(ev => { if (ev.id || (ev.time && ev.time !== '--:--')) tasks.push({ row, ev }); }));
     AIB.tasksTotal = tasks.length; AIB.tasksDone = 0; aibProgress();
@@ -1331,7 +1392,7 @@ async function aibStart() {
       while (!AIB.stop) {
         const t = tasks[ti++]; if (!t) break;
         const row = t.row, code = row.code;
-        const res = { date: row.date, code, name: row.name || '', event: t.ev.key, time: t.ev.time || '', selfieId: t.ev.id || '', refId: '', source: '', score: '', bestCode: '', bestName: '', bestPct: '', cls: '', note: '' };
+        const res = { date: row.date, code, name: row.name || '', event: t.ev.key, time: t.ev.time || '', selfieId: t.ev.id || '', refId: '', source: '', score: '', bestCode: '', bestName: '', bestPct: '', rank: '', gallerySize: '', cls: '', note: '' };
         try {
           if (!t.ev.id) res.cls = 'nosel';
           else {
@@ -1342,17 +1403,27 @@ async function aibStart() {
               const s = await aibEmbedCached('selfie:' + t.ev.id, () => aibFetchDataUrl(t.ev.id));
               if (!s.e) res.cls = s.x === 'multi' ? 'multi' : (s.x === 'err' ? 'err' : 'noface');
               else {
-                const b = await aibEmbedCached(ref.key, ref.getSrc);
+                const b = await aibEmbedCached(ref.key, ref.getSrc, true);
                 if (!b.e) res.cls = b.x === 'err' ? 'err' : 'badref';
                 else {
-                  const own = human.match.similarity(s.e, b.e);
+                  const ownEmbs = [b.e].concat(await aibAnchors(code));
+                  let dOwn = Infinity, ownEmb = b.e;
+                  for (const oe of ownEmbs) { const d = human.match.distance(s.e, oe); if (d < dOwn) { dOwn = d; ownEmb = oe; } }
+                  const own = human.match.similarity(s.e, ownEmb);
                   res.score = Math.round(own * 100);
-                  let bestCode = '', bestDist = Infinity, best = 0;
+                  let bestCode = '', bestDist = Infinity, best = 0, rank = 0;
                   if (cross) {
-                    for (const g of gallery) { if (g.code === code) continue; const d = human.match.distance(s.e, g.emb); if (d < bestDist) { bestDist = d; bestCode = g.code; } }
-                    if (bestCode) { const g = gallery.find(x => x.code === bestCode); best = human.match.similarity(s.e, g.emb); res.bestCode = bestCode; res.bestName = g.name; res.bestPct = Math.round(best * 100); }
+                    const beat = new Set();
+                    for (const g of gallery) {
+                      if (g.code === code) continue;
+                      const d = human.match.distance(s.e, g.emb);
+                      if (d < dOwn) beat.add(g.code);
+                      if (d < bestDist) { bestDist = d; bestCode = g.code; best = human.match.similarity(s.e, g.emb); res.bestName = g.name; }
+                    }
+                    rank = 1 + beat.size; res.rank = rank; res.gallerySize = gallerySize;
+                    if (bestCode) { res.bestCode = bestCode; res.bestPct = Math.round(best * 100); }
                   }
-                  res.cls = aibClassify({ own, best, bestCode, code, hi, lo, margin, cross });
+                  res.cls = aibClassify({ own, best, bestCode, code, hi, lo, margin, floor, rank, cross });
                 }
               }
             }
@@ -1377,7 +1448,7 @@ async function aibSave() {
   const onlyReview = $('aib-save-review').checked;
   const items = AIB.results.filter(r => !onlyReview || AIB_REVIEW.has(r.cls)).map(r => ({
     date: r.date, code: r.code, event: r.event, score: r.score, aiResult: AIB_LABEL[r.cls], source: r.source || 'Không có ảnh', selfieId: r.selfieId, referenceId: r.refId,
-    note: (r.bestCode && r.bestCode !== r.code ? `giống ${r.bestCode} ${r.bestName || ''} ${r.bestPct}%` : '') + (r.note ? ' ' + r.note : '')
+    note: (r.rank ? `hạng ${r.rank}/${r.gallerySize} ` : '') + (r.bestCode && r.bestCode !== r.code ? `giống ${r.bestCode} ${r.bestName || ''} ${r.bestPct}%` : '') + (r.note ? ' ' + r.note : '')
   }));
   if (!items.length) { aibSetStatus('Không có dòng nào để lưu.'); return; }
   $('aib-save').disabled = true; let saved = 0;
@@ -1394,8 +1465,8 @@ async function aibSave() {
 
 function aibCsv() {
   const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
-  const head = ['Ngày', 'Mã NV', 'Họ tên', 'Lượt', 'Giờ', 'Tương đồng (%)', 'Kết quả AI', 'Giống nhất (mã)', 'Giống nhất (tên)', 'Giống nhất (%)', 'Nguồn ảnh hồ sơ', 'Ghi chú'];
-  const lines = [head.map(q).join(',')].concat(AIB.results.map(r => [r.date, r.code, r.name, r.event === 'in' ? 'Vào' : 'Ra', r.time, r.score, AIB_LABEL[r.cls], r.bestCode, r.bestName, r.bestPct, r.source, r.note].map(q).join(',')));
+  const head = ['Ngày', 'Mã NV', 'Họ tên', 'Lượt', 'Giờ', 'Tương đồng (%)', 'Kết quả AI', 'Giống nhất (mã)', 'Giống nhất (tên)', 'Giống nhất (%)', 'Xếp hạng', 'Nguồn ảnh hồ sơ', 'Ghi chú'];
+  const lines = [head.map(q).join(',')].concat(AIB.results.map(r => [r.date, r.code, r.name, r.event === 'in' ? 'Vào' : 'Ra', r.time, r.score, AIB_LABEL[r.cls], r.bestCode, r.bestName, r.bestPct, r.rank ? r.rank + '/' + r.gallerySize : '', r.source, r.note].map(q).join(',')));
   const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `hau-kiem-ai_${$('aib-from').value}_${$('aib-to').value}.csv`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
