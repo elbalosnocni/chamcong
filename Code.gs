@@ -118,6 +118,9 @@ function doPost(e) {
     else if (action === 'setReviewDriveFolder') result = setReviewDriveFolder_(d.token, d.folderId, d.company);
     else if (action === 'getImageAuditData') result = getImageAuditData_(d.token, d.date, d.company);
     else if (action === 'saveImageAuditDecision') result = saveImageAuditDecision_(d);
+    else if (action === 'getAuditBatch') result = getAuditBatch_(d.token, d.from, d.to, d.withRefs, d.company);
+    else if (action === 'saveImageAuditBatch') result = saveImageAuditBatch_(d);
+    else if (action === 'setReviewPhotoSheet') result = setReviewPhotoSheet_(d.token, d.sheetUrl, d.company);
     else if (action === 'getReviewDrivePhoto') result = getPhoto(d.token, d.fileId, d.company);
     else if (action === 'saListCompanies') result = saListCompanies(d.token);
     else if (action === 'saSaveCompany') result = saSaveCompany(d);
@@ -274,12 +277,13 @@ function staffColumns_(sh) {
     phongban: find(['phongban'], 2),
     bophan: find(['bophan'], 3),
     chucvu: find(['chucvu'], 4),
-    ac: find(['maac', 'ac', 'acno', 'acid', 'macc', 'machamcong'], 5)
+    ac: find(['maac', 'ac', 'acno', 'acid', 'macc', 'machamcong'], 5),
+    photo: find(['anh', 'hinhanh', 'linkanh', 'anhhoso', 'anhnhanvien', 'photo', 'avatar'], -1)
   };
 }
 
 function loadAllStaff_() {
-  return cacheJson_(ckey_('staff:all:v1'), 600, function () {
+  return cacheJson_(ckey_('staff:all:v2'), 600, function () {
     var sh = getStaffSheet_(), last = sh.getLastRow();
     if (last < 2) return null;
     var cols = staffColumns_(sh);
@@ -296,7 +300,8 @@ function loadAllStaff_() {
         phongban: cell(r, cols.phongban),
         bophan: cell(r, cols.bophan),
         chucvu: cell(r, cols.chucvu),
-        ac: cell(r, cols.ac)
+        ac: cell(r, cols.ac),
+        photo: cols.photo >= 0 ? cell(r, cols.photo) : ''
       };
     });
     return Object.keys(out).length ? out : null;
@@ -1265,32 +1270,127 @@ function setReviewDriveFolder_(token, folderId, company) {
     // Force a read to verify current account has access.
     folder.getName();
     PropertiesService.getScriptProperties().setProperty(reviewFolderKey_(), folderId);
-    CacheService.getScriptCache().remove(ckey_('review:drive:index:v1'));
+    CacheService.getScriptCache().remove(ckey_('review:drive:index:v2:n'));
     return { success: true, folderName: folder.getName(), message: 'Đã kết nối thư mục ảnh hồ sơ trên Google Drive.' };
   } catch (e) {
     return { success: false, message: 'Không truy cập được thư mục. Hãy kiểm tra Folder ID và quyền của tài khoản triển khai Apps Script.' };
   }
 }
 
+// Cache lớn: CacheService giới hạn ~100KB/khóa nên chia khúc để danh sách trên ~1000 nhân viên vẫn được cache.
+function cacheBig_(key, ttlSec, loader) {
+  var cache = CacheService.getScriptCache(), meta = cache.get(key + ':n');
+  if (meta) {
+    var n = Number(meta), keys = [], i;
+    for (i = 0; i < n; i++) keys.push(key + ':' + i);
+    var parts = cache.getAll(keys), txt = '';
+    for (i = 0; i < n; i++) { if (parts[keys[i]] === undefined) { txt = null; break; } txt += parts[keys[i]]; }
+    if (txt !== null) { try { return JSON.parse(txt); } catch (e) {} }
+  }
+  var val = loader();
+  try {
+    var str = JSON.stringify(val), size = 80000, put = {}, cnt = 0;
+    for (var o = 0; o < str.length; o += size) { put[key + ':' + cnt] = str.substr(o, size); cnt++; }
+    if (cnt && cnt <= 40) { put[key + ':n'] = String(cnt); cache.putAll(put, ttlSec); }
+  } catch (e) {}
+  return val;
+}
+
+function reviewSheetKey_() { return 'REVIEW_PHOTO_SHEET_ID' + (CTX_ ? ':' + CTX_.id : ''); }
+
+function refFileIdFromCell_(v) {
+  v = String(v || '').trim();
+  if (!v) return '';
+  var id = driveFileId_(v);
+  if (id) return id;
+  return /^[A-Za-z0-9_-]{25,}$/.test(v) ? v : '';
+}
+
 function getReviewDriveIndex_() {
-  return cacheJson_(ckey_('review:drive:index:v1'), 300, function () {
+  return cacheBig_(ckey_('review:drive:index:v2'), 300, function () {
     var id = reviewFolderId_();
     if (!id) return {};
-    var folder = DriveApp.getFolderById(id), files = folder.getFiles(), out = {}, duplicates = {};
-    while (files.hasNext()) {
-      var f = files.next(), name = f.getName();
-      if (f.isTrashed()) continue;
-      var base = name.replace(/\.[^.]+$/, '').trim().toUpperCase();
-      // Chỉ nhận tên file trùng chính xác mã nhân viên để tránh ghép nhầm.
-      if (!/^[A-Z0-9_-]{2,40}$/.test(base)) continue;
-      var mime = f.getMimeType();
-      if (!/^image\/(jpeg|png|webp)$/.test(mime)) continue;
-      if (out[base]) duplicates[base] = true;
-      else out[base] = { fileId: f.getId(), name: name };
+    var out = {}, duplicates = {}, scanned = 0, MAX_FILES = 6000;
+    var queue = [{ f: DriveApp.getFolderById(id), d: 0 }];
+    while (queue.length && scanned < MAX_FILES) {
+      var cur = queue.shift(), files = cur.f.getFiles();
+      while (files.hasNext() && scanned < MAX_FILES) {
+        var f = files.next(), name = f.getName(); scanned++;
+        if (f.isTrashed()) continue;
+        var base = name.replace(/\.[^.]+$/, '').trim().toUpperCase();
+        // Chỉ nhận tên file trùng chính xác mã nhân viên để tránh ghép nhầm.
+        if (!/^[A-Z0-9_-]{2,40}$/.test(base)) continue;
+        if (!/^image\/(jpeg|png|webp)$/.test(f.getMimeType())) continue;
+        if (out[base]) duplicates[base] = true;
+        else out[base] = { fileId: f.getId(), name: name };
+      }
+      if (cur.d < 2 && typeof cur.f.getFolders === 'function') {
+        var subs = cur.f.getFolders();
+        while (subs.hasNext()) queue.push({ f: subs.next(), d: cur.d + 1 });
+      }
     }
     Object.keys(duplicates).forEach(function (code) { delete out[code]; });
-    return { byCode: out, duplicates: duplicates };
+    return { byCode: out, duplicates: duplicates, truncated: scanned >= MAX_FILES };
   }) || {};
+}
+
+// Kết nối một Google Sheet riêng chứa danh sách ảnh hồ sơ (cột Mã NV + cột Link ảnh). Bỏ trống = gỡ kết nối.
+function setReviewPhotoSheet_(token, sheetUrl, company) {
+  var g = guard_(token, company); if (g) return g;
+  var raw = String(sheetUrl || '').trim();
+  if (!raw) {
+    PropertiesService.getScriptProperties().deleteProperty(reviewSheetKey_());
+    CacheService.getScriptCache().remove(ckey_('review:sheet:v1:n'));
+    return { success: true, message: 'Đã gỡ Sheet ảnh hồ sơ riêng. Hệ thống dùng cột ảnh trong sheet NhanVien (nếu có).' };
+  }
+  var m = raw.match(/\/d\/([A-Za-z0-9_-]{20,})/), id = m ? m[1] : (/^[A-Za-z0-9_-]{20,}$/.test(raw) ? raw : '');
+  if (!id) return { success: false, message: 'Link Google Sheet không hợp lệ.' };
+  try {
+    var ss = SpreadsheetApp.openById(id), sh = ss.getSheets()[0];
+    var cols = refSheetColumns_(sh);
+    if (cols.code < 0 || cols.link < 0) return { success: false, message: 'Sheet cần có tiêu đề cột "Mã NV" và "Link ảnh" (hoặc "Ảnh"/"Hình ảnh") ở dòng 1.' };
+    PropertiesService.getScriptProperties().setProperty(reviewSheetKey_(), id);
+    CacheService.getScriptCache().remove(ckey_('review:sheet:v1:n'));
+    return { success: true, sheetName: ss.getName(), message: 'Đã kết nối Sheet ảnh hồ sơ: ' + ss.getName() };
+  } catch (e) { return { success: false, message: 'Không mở được Google Sheet. Hãy chia sẻ quyền xem cho tài khoản triển khai Apps Script.' }; }
+}
+
+function refSheetColumns_(sh) {
+  var lastCol = Math.max(sh.getLastColumn(), 1);
+  var head = sh.getRange(1, 1, 1, lastCol).getValues()[0].map(normHeader_);
+  function find(names) { for (var i = 0; i < head.length; i++) if (names.indexOf(head[i]) !== -1) return i; return -1; }
+  return { code: find(['manv', 'manhanvien', 'ma']), link: find(['linkanh', 'anh', 'hinhanh', 'anhhoso', 'photo', 'link', 'url']) };
+}
+
+// Gộp nguồn ảnh hồ sơ theo mã NV. Ưu tiên: Sheet ảnh riêng > cột ảnh trong NhanVien > thư mục Drive.
+function getReferenceMap_() {
+  var drive = getReviewDriveIndex_() || {}, byCode = {}, source = {}, dup = drive.duplicates || {};
+  var dBy = drive.byCode || {};
+  Object.keys(dBy).forEach(function (c) { byCode[c] = { fileId: dBy[c].fileId, name: dBy[c].name, source: 'Google Drive' }; });
+  var staff = loadAllStaff_() || {};
+  Object.keys(staff).forEach(function (c) {
+    var fid = refFileIdFromCell_(staff[c].photo);
+    if (fid) { byCode[c] = { fileId: fid, name: c, source: 'Google Sheet' }; delete dup[c]; }
+  });
+  var sheetId = PropertiesService.getScriptProperties().getProperty(reviewSheetKey_());
+  if (sheetId) {
+    var rows = cacheBig_(ckey_('review:sheet:v1'), 300, function () {
+      var res = {};
+      try {
+        var sh = SpreadsheetApp.openById(sheetId).getSheets()[0], cols = refSheetColumns_(sh), last = sh.getLastRow();
+        if (last >= 2 && cols.code >= 0 && cols.link >= 0) {
+          var w = Math.max(cols.code, cols.link) + 1, vals = sh.getRange(2, 1, last - 1, w).getValues();
+          vals.forEach(function (r) {
+            var c = String(r[cols.code] || '').trim().toUpperCase(), fid = refFileIdFromCell_(r[cols.link]);
+            if (c && fid) res[c] = fid;
+          });
+        }
+      } catch (e) {}
+      return res;
+    }) || {};
+    Object.keys(rows).forEach(function (c) { byCode[c] = { fileId: rows[c], name: c, source: 'Google Sheet' }; delete dup[c]; });
+  }
+  return { byCode: byCode, duplicates: dup, truncated: !!drive.truncated };
 }
 
 function getImageAuditData_(token, dateStr, company) {
@@ -1300,7 +1400,7 @@ function getImageAuditData_(token, dateStr, company) {
   try {
     var dashboard = dashboardCore_(dateStr);
     if (!dashboard || !dashboard.success) return dashboard || { success: false, message: 'Không tải được dữ liệu điểm danh.' };
-    var driveIndex = getReviewDriveIndex_(), index = driveIndex.byCode || {}, duplicates = driveIndex.duplicates || {}, staff = loadAllStaff_() || {};
+    var driveIndex = getReferenceMap_(), index = driveIndex.byCode || {}, duplicates = driveIndex.duplicates || {}, staff = loadAllStaff_() || {};
     // Đọc nhật ký trước khi dựng rows. Bản trước tham chiếu auditMap trước khi khởi tạo,
     // gây lỗi TypeError khi tải danh sách hậu kiểm.
     var auditSh = getImageAuditSheet_(), auditMap = {};
@@ -1308,6 +1408,7 @@ function getImageAuditData_(token, dateStr, company) {
       var auditValues = auditSh.getRange(2, 1, auditSh.getLastRow() - 1, Math.max(11, auditSh.getLastColumn())).getValues();
       auditValues.forEach(function (a) {
         var ad = String(a[1] || ''), ac = String(a[2] || '').trim().toUpperCase(), ae = String(a[4] || '');
+        if (String(a[17] || '') === 'AI') return; // dòng do AI tự động ghi không thay thế quyết định của người hậu kiểm
         if (ad === dateStr && ac && ae) auditMap[ac + '|' + (ae === 'Ra' ? 'out' : 'in')] = { decision: String(a[5] || ''), note: String(a[6] || ''), reviewer: String(a[7] || ''), checkedAt: isDate_(a[0]) ? fmt_(a[0], 'yyyy-MM-dd HH:mm:ss') : '' };
       });
     }
@@ -1318,7 +1419,7 @@ function getImageAuditData_(token, dateStr, company) {
         code: code, name: r.name || (staff[code] && staff[code].name) || '', dept: r.dept || '',
         date: dateStr, timeIn: r.timeIn || '', timeOut: r.timeOut || '',
         photoInId: r.photoInId || '', photoOutId: r.photoOutId || '',
-        referencePhotoId: ref ? ref.fileId : '', referencePhotoName: ref ? ref.name : '',
+        referencePhotoId: ref ? ref.fileId : '', referencePhotoName: ref ? ref.name : '', referenceSource: ref ? ref.source : '',
         driveReferenceAvailable: !!ref, referenceAmbiguous: !!duplicates[code],
         // GPS được thu tại thiết bị điểm danh bằng Geolocation API và đã được backend lưu trong ChamCong.
         latIn: r.latIn || null, lngIn: r.lngIn || null, accuracyIn: r.accuracyIn || null, distanceIn: r.distanceIn || null,
@@ -1330,13 +1431,13 @@ function getImageAuditData_(token, dateStr, company) {
     var folderId = reviewFolderId_();
     var folderName = '';
     if (folderId) { try { folderName = DriveApp.getFolderById(folderId).getName(); } catch (e) {} }
-    return { success: true, date: dateStr, rows: rows, driveFolderConfigured: !!folderId, driveFolderName: folderName, count: rows.length };
+    return { success: true, date: dateStr, rows: rows, driveFolderConfigured: !!folderId, driveFolderName: folderName, count: rows.length, referenceCount: Object.keys(index).length, referenceTruncated: !!driveIndex.truncated };
   } catch (e) { return { success: false, message: 'Lỗi tải hậu kiểm: ' + e.toString() }; }
 }
 
 function getImageAuditSheet_() {
   var ss = getDataSS_(), sh = ss.getSheetByName(IMAGE_AUDIT_SHEET);
-  var headers = ['Thời điểm','Ngày điểm danh','Mã NV','Họ tên','Lượt','Kết quả hậu kiểm','Ghi chú','Người hậu kiểm','ID ảnh selfie','ID ảnh hồ sơ','Nguồn ảnh hồ sơ','Vĩ độ điểm danh','Kinh độ điểm danh','Sai số GPS (m)','Khoảng cách vùng cho phép (m)'];
+  var headers = ['Thời điểm','Ngày điểm danh','Mã NV','Họ tên','Lượt','Kết quả hậu kiểm','Ghi chú','Người hậu kiểm','ID ảnh selfie','ID ảnh hồ sơ','Nguồn ảnh hồ sơ','Vĩ độ điểm danh','Kinh độ điểm danh','Sai số GPS (m)','Khoảng cách vùng cho phép (m)','Điểm AI (%)','Kết quả AI','Nguồn đánh giá'];
   if (!sh) sh = ss.insertSheet(IMAGE_AUDIT_SHEET);
   if (sh.getLastRow() === 0) { sh.appendRow(headers); sh.setFrozenRows(1); }
   else if (sh.getLastColumn() < headers.length) sh.getRange(1, sh.getLastColumn() + 1, 1, headers.length - sh.getLastColumn()).setValues([headers.slice(sh.getLastColumn())]);
@@ -1353,7 +1454,7 @@ function saveImageAuditDecision_(d) {
   var allowed = ['Khớp ảnh','Không khớp','Thiếu ảnh hồ sơ','Thiếu ảnh điểm danh','Cần kiểm tra lại'];
   var note = String(d.note || '').trim().slice(0, 500);
   var selfieId = String(d.selfieId || ''), referenceId = String(d.referenceId || '');
-  var source = ['Máy tính','Google Drive','Không có ảnh','Trùng mã'].indexOf(String(d.source || '')) >= 0 ? String(d.source) : 'Không có ảnh';
+  var source = ['Máy tính','Google Drive','Google Sheet','Không có ảnh','Trùng mã'].indexOf(String(d.source || '')) >= 0 ? String(d.source) : 'Không có ảnh';
   var gps = d.gps || {}, lat = gps.lat === '' || gps.lat === null || gps.lat === undefined ? '' : Number(gps.lat), lng = gps.lng === '' || gps.lng === null || gps.lng === undefined ? '' : Number(gps.lng), accuracy = gps.accuracy === '' || gps.accuracy === null || gps.accuracy === undefined ? '' : Number(gps.accuracy), distance = gps.distance === '' || gps.distance === null || gps.distance === undefined ? '' : Number(gps.distance);
   if ((lat !== '' && (!isFinite(lat) || lat < -90 || lat > 90)) || (lng !== '' && (!isFinite(lng) || lng < -180 || lng > 180))) return { success: false, message: 'Tọa độ GPS không hợp lệ.' };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^[A-Z0-9_-]{2,40}$/.test(code) || !event || allowed.indexOf(decision) < 0)
@@ -1366,6 +1467,62 @@ function saveImageAuditDecision_(d) {
     var sh = getImageAuditSheet_();
     sh.appendRow([new Date(), date, code, staff.name || '', event, decision, note, ((SESSION_ && SESSION_.user) || getAdminCredentials_().username), selfieId, referenceId, source, lat, lng, accuracy, distance]);
     return { success: true, message: 'Đã lưu kết quả hậu kiểm.' };
+  } finally { lock.releaseLock(); }
+}
+
+// ===== HẬU KIỂM AI HÀNG LOẠT (nhiều ngày) =====
+function getAuditBatch_(token, from, to, withRefs, company) {
+  var g = guard_(token, company); if (g) return g;
+  from = String(from || ''); to = String(to || from || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || from > to) return { success: false, message: 'Khoảng ngày không hợp lệ.' };
+  var d0 = new Date(from + 'T00:00:00+07:00'), d1 = new Date(to + 'T00:00:00+07:00');
+  var days = Math.round((d1 - d0) / 86400000) + 1;
+  if (days > 31) return { success: false, message: 'Mỗi lần chạy tối đa 31 ngày. Hãy chia nhỏ khoảng ngày.' };
+  var started = Date.now(), rows = [], done = 0, meta = {};
+  for (var i = 0; i < days; i++) {
+    if (Date.now() - started > 270000) return { success: false, message: 'Quá thời gian xử lý ở ngày ' + fmt_(new Date(d0.getTime() + i * 86400000), 'yyyy-MM-dd') + '. Hãy chọn khoảng ngày ngắn hơn.' };
+    var ds = fmt_(new Date(d0.getTime() + i * 86400000), 'yyyy-MM-dd');
+    var r = getImageAuditData_(token, ds, company);
+    if (!r || !r.success) return r || { success: false, message: 'Không tải được dữ liệu ngày ' + ds };
+    rows = rows.concat(r.rows || []); done++; meta = r;
+  }
+  var out = { success: true, from: from, to: to, days: done, rows: rows, count: rows.length, referenceCount: meta.referenceCount || 0, referenceTruncated: !!meta.referenceTruncated };
+  if (withRefs) {
+    var map = getReferenceMap_(), staff = loadAllStaff_() || {}, refs = [];
+    Object.keys(map.byCode).forEach(function (c) {
+      if (map.duplicates && map.duplicates[c]) return;
+      refs.push({ code: c, name: (staff[c] && staff[c].name) || '', fileId: map.byCode[c].fileId, source: map.byCode[c].source });
+    });
+    out.refs = refs;
+  }
+  return out;
+}
+
+function saveImageAuditBatch_(d) {
+  d = d || {};
+  var g = guard_(d.token, d.company); if (g) return g;
+  var items = Array.isArray(d.items) ? d.items.slice(0, 200) : [];
+  if (!items.length) return { success: false, message: 'Không có kết quả để lưu.' };
+  var aiAllowed = ['Khớp cao', 'Cần xem', 'Không khớp (thấp)', 'Nghi chấm hộ', 'Không thấy mặt', 'Nhiều khuôn mặt', 'Thiếu ảnh hồ sơ', 'Thiếu ảnh điểm danh', 'Ảnh hồ sơ không dùng được', 'Lỗi xử lý'];
+  var staff = loadAllStaff_() || {}, now = new Date(), user = ((SESSION_ && SESSION_.user) || getAdminCredentials_().username), rows = [], skipped = 0;
+  items.forEach(function (it) {
+    var date = String(it.date || ''), code = String(it.code || '').trim().toUpperCase();
+    var event = it.event === 'out' ? 'Ra' : (it.event === 'in' ? 'Vào' : '');
+    var ai = String(it.aiResult || '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^[A-Z0-9_-]{2,40}$/.test(code) || !event || aiAllowed.indexOf(ai) < 0 || !staff[code]) { skipped++; return; }
+    var score = it.score === '' || it.score === null || it.score === undefined ? '' : Math.max(0, Math.min(100, Number(it.score)));
+    if (score !== '' && !isFinite(score)) score = '';
+    var decision = ai === 'Thiếu ảnh hồ sơ' ? 'Thiếu ảnh hồ sơ' : (ai === 'Thiếu ảnh điểm danh' ? 'Thiếu ảnh điểm danh' : 'Cần kiểm tra lại');
+    var source = ['Máy tính', 'Google Drive', 'Google Sheet', 'Không có ảnh', 'Trùng mã'].indexOf(String(it.source || '')) >= 0 ? String(it.source) : 'Không có ảnh';
+    var note = String(it.note || '').slice(0, 480);
+    rows.push([now, date, code, staff[code].name || '', event, decision, 'AI: ' + note, user, String(it.selfieId || '').slice(0, 80), String(it.referenceId || '').slice(0, 80), source, '', '', '', '', score, ai, 'AI']);
+  });
+  if (!rows.length) return { success: false, message: 'Không có dòng hợp lệ để lưu.' };
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    var sh = getImageAuditSheet_(), start = sh.getLastRow() + 1;
+    sh.getRange(start, 1, rows.length, rows[0].length).setValues(rows);
+    return { success: true, saved: rows.length, skipped: skipped, message: 'Đã lưu ' + rows.length + ' kết quả AI vào sheet ' + IMAGE_AUDIT_SHEET + '.' };
   } finally { lock.releaseLock(); }
 }
 
@@ -1545,8 +1702,16 @@ function canReadFile_(fileId) {
     var allowed = {}, rf = reviewFolderId_();
     allowed[CTX_.folderId] = 1;
     if (rf) allowed[rf] = 1;
-    var it = DriveApp.getFileById(fileId).getParents();
-    while (it.hasNext()) { if (allowed[it.next().getId()]) { ok = true; break; } }
+    // Đi ngược tối đa 3 cấp thư mục cha để nhận cả ảnh nằm trong thư mục con của thư mục được phép.
+    var level = [DriveApp.getFileById(fileId)];
+    for (var depth = 0; depth < 4 && !ok && level.length; depth++) {
+      var next = [];
+      for (var i = 0; i < level.length && !ok; i++) {
+        var it = level[i].getParents();
+        while (it.hasNext()) { var par = it.next(); if (allowed[par.getId()]) { ok = true; break; } next.push(par); }
+      }
+      level = next;
+    }
   } catch (e) {}
   cache.put(key, ok ? '1' : '0', 21600);
   return ok;
@@ -1754,7 +1919,7 @@ function checkCompany_(id) {
     if (ss) {
       try { ss.setSpreadsheetTimeZone(TZ); getLogSheet_(); getCancelSheet_(); getStaffSheet_(); }
       catch (e) { rep.problems.push('Không ghi được vào Google Sheet của công ty (cần quyền Chỉnh sửa): ' + e); }
-      CacheService.getScriptCache().remove(ckey_('staff:all:v1'));
+      CacheService.getScriptCache().remove(ckey_('staff:all:v2'));
       try {
         var a = auditStaff_(); rep.staff = a;
         if (!a.count) rep.warnings.push('Sheet NhanVien chưa có nhân viên nào (công ty cần tự nhập danh sách).');
