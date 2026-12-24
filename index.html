@@ -146,6 +146,31 @@ select{font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius
   $('code').onchange=function(){lookup(false)};
   $('code').addEventListener('input',function(){$('shift').hidden=true});
 
+  // GPS chạy nền khi mở camera: lúc bấm "Gửi" đã có sẵn vị trí mới, không phải chờ lấy GPS (giảm lỗi "Lấy vị trí quá lâu").
+  var gpsWatch=null,lastFix=null,gpsStopTimer=null;
+  function startGpsWatch(){
+    if(gpsWatch!==null||!navigator.geolocation)return;
+    try{
+      gpsWatch=navigator.geolocation.watchPosition(function(p){
+        lastFix={lat:p.coords.latitude,lng:p.coords.longitude,accuracy:p.coords.accuracy,at:Date.now()};
+      },function(){},{enableHighAccuracy:true,maximumAge:0,timeout:20000});
+      clearTimeout(gpsStopTimer);gpsStopTimer=setTimeout(stopGpsWatch,5*60*1000);
+    }catch(e){gpsWatch=null}
+  }
+  function stopGpsWatch(){
+    if(gpsWatch!==null){try{navigator.geolocation.clearWatch(gpsWatch)}catch(e){}gpsWatch=null}
+    clearTimeout(gpsStopTimer);lastFix=null;
+  }
+  function freshFix(){
+    if(!lastFix||Date.now()-lastFix.at>45000||!(lastFix.accuracy>0&&lastFix.accuracy<=100))return null;
+    return{lat:lastFix.lat,lng:lastFix.lng,accuracy:lastFix.accuracy};
+  }
+  function newReqId(){
+    var a=new Uint8Array(12);
+    try{(window.crypto||window.msCrypto).getRandomValues(a)}catch(e){for(var i=0;i<12;i++)a[i]=Math.floor(Math.random()*256)}
+    return Array.prototype.map.call(a,function(x){return('0'+x.toString(16)).slice(-2)}).join('');
+  }
+
   function stopCamera(){
     if(cameraStream){cameraStream.getTracks().forEach(function(t){t.stop()});cameraStream=null;}
   }
@@ -162,6 +187,7 @@ select{font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius
         });
         deviceReady=true;
       }
+      startGpsWatch();
       photo=null;capturedAt=0;
       $('photo-preview').hidden=true;
       $('camera-preview').srcObject=cameraStream;$('camera-preview').hidden=false;
@@ -208,16 +234,17 @@ select{font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius
     var photoAgeSec=capturedAt?Math.max(0,Math.round((Date.now()-capturedAt)/1000)):0;
     store('dd_code',code);store('dd_name',name);
     if(!navigator.geolocation){busy=false;say('Thiết bị không hỗ trợ định vị GPS.',true);ready();return;}
-    say('Đang xác định vị trí GPS...');
-    navigator.geolocation.getCurrentPosition(function(pos){
-      var location={lat:pos.coords.latitude,lng:pos.coords.longitude,accuracy:pos.coords.accuracy};
+    var reqId=newReqId();   // cùng một lần bấm Gửi: tự thử lại vẫn dùng chung mã này nên máy chủ không ghi trùng
+    function submit(location){
       say('Đang gửi ảnh và xác thực vị trí...');
-      AttendanceAPI.post('submitCheckin',{company:company,code:code,name:name,type:type,photo:photo,photoAgeSec:photoAgeSec,device:device,location:location})
-      .then(function(r){
+      AttendanceAPI.post('submitCheckin',{reqId:reqId,company:company,code:code,name:name,type:type,photo:photo,photoAgeSec:photoAgeSec,device:device,location:location},{
+        timeout:35000,retries:2,
+        onRetry:function(n,max){say('Mạng chậm hoặc hệ thống đang đông, đang tự thử lại ('+n+'/'+max+')...')}
+      }).then(function(r){
         busy=false;
         if(r&&r.ok){
           say('Xin chào '+(r.name||name)+'. '+r.message);
-          photo=null;capturedAt=0;
+          photo=null;capturedAt=0;stopGpsWatch();
           $('photo-preview').hidden=true;$('media-box').hidden=true;
           $('cam-btn').textContent='Chụp selfie mới';
           lookup(true);
@@ -225,7 +252,18 @@ select{font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius
           say((r&&r.message)||'Chưa gửi được. Thử lại.',true);
         }
         ready();
-      }).catch(function(e){busy=false;say('Lỗi kết nối: '+e.message,true);ready();});
+      }).catch(function(e){
+        busy=false;
+        say('Chưa nhận được phản hồi từ máy chủ ('+e.message+'). Lượt điểm danh có thể đã được ghi: hãy xem trạng thái ca ở trên (đang tải lại) và chỉ gửi lại nếu chưa thay đổi.',true);
+        ready();
+        setTimeout(function(){lookup(true)},1500);
+      });
+    }
+    var fix=freshFix();
+    if(fix){submit(fix);return;}
+    say('Đang xác định vị trí GPS...');
+    navigator.geolocation.getCurrentPosition(function(pos){
+      submit({lat:pos.coords.latitude,lng:pos.coords.longitude,accuracy:pos.coords.accuracy});
     },function(err){
       busy=false;
       var msg=err.code===1?'Bạn cần cho phép truy cập vị trí để điểm danh.':err.code===3?'Lấy vị trí quá lâu. Hãy thử lại ngoài trời.':'Không lấy được GPS. Hãy bật định vị và thử lại.';
@@ -255,6 +293,5 @@ select{font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius
   loadCompanies().then(function(){if($('code').value)lookup(false);ready();});
 })();
 </script>
-<script src="effects.js" defer></script>
 </body>
 </html>
